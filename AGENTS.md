@@ -50,7 +50,7 @@
 ## 关键陷阱（POC 实证）
 
 - Kratos v3 默认 application/json codec 是标准库 encoding/json（snake_case tag），camelCase 契约字段**静默丢弃**。所有服务必须 import `shared/platform/httpkit`（canonical codec 覆盖 + 统一错误编码器），iot-core 已接线验证
-- OpenAPI 生成缺陷：enum 输出 `integer/enum` 与 wire 字符串矛盾、oneof 无判别联合——需后处理修正器（未实施）
+- OpenAPI 生成缺陷：oneof 无结构化联合、错误 schema/security schema/SSE media type 缺失——需后处理修正器（未实施）；enum 已通过 `enum_type=string` 生成器选项解决
 
 ## 垂直切片待办（按序）
 
@@ -58,4 +58,4 @@
 2. errors.proto 平台错误码枚举入 contracts
 3. 设备模拟器（批量/乱序/补传/重复/时钟漂移）
 4. 一根针切片：模拟设备→MQTT→codec→信封→Kafka→批量写TSDB→最新值缓存→查询API
-5. docker-compose 依赖环境（Kafka KRaft/PG/Valkey/S3）
+5. docker-compose 依赖环境已升级为 Kafka KRaft/TimescaleDB/EMQX/Valkey/S3
