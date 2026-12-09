@@ -12,6 +12,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	mqtt "github.com/eclipse/paho.mqtt.golang"
 	"github.com/twmb/franz-go/pkg/kadm"
 	"github.com/twmb/franz-go/pkg/kgo"
 
@@ -45,7 +46,7 @@ func TestKafkaSmoke(t *testing.T) {
 	defer client.Close()
 	admin := kadm.NewClient(client)
 	expected := []string{
-		"iot.raw.v1", "iot.decoded.v1", "iot.normalized.v1", "iot.quarantine.v1",
+		"iot.normalized.v1", "iot.quarantine.v1",
 		"iot.device-event.v1", "iot.command-event.v1", "iot.quality-event.v1", "iot.management-outbox.v1",
 	}
 	eventually(t, "kafka", func(ctx context.Context) error {
@@ -58,13 +59,12 @@ func TestKafkaSmoke(t *testing.T) {
 				return fmt.Errorf("topic %s missing", topic)
 			}
 		}
-		record := &kgo.Record{Topic: "iot.raw.v1", Key: []byte("smoke-tenant:smoke-device"), Value: []byte("kafka smoke")}
+		record := &kgo.Record{Topic: "iot.normalized.v1", Key: []byte("smoke-tenant:smoke-device"), Value: []byte("kafka smoke")}
 		return client.ProduceSync(ctx, record).FirstErr()
 	})
 }
 
 func TestPostgreSQLSmoke(t *testing.T) {
-	var poolErr error
 	eventually(t, "postgres", func(ctx context.Context) error {
 		pool, err := postgres.NewPool(ctx, postgres.Config{
 			DSN:            "postgres://iot:iot-dev-password@127.0.0.1:15432/iot?sslmode=disable",
@@ -74,12 +74,62 @@ func TestPostgreSQLSmoke(t *testing.T) {
 			return err
 		}
 		defer pool.Close()
-		var one int
-		poolErr = pool.QueryRow(ctx, "select 1").Scan(&one)
-		if poolErr == nil && one != 1 {
-			poolErr = fmt.Errorf("select 1 returned %d", one)
+		var version string
+		if err := pool.QueryRow(ctx, "select extversion from pg_extension where extname = 'timescaledb'").Scan(&version); err != nil {
+			return err
 		}
-		return poolErr
+		if version != "2.32.2" {
+			return fmt.Errorf("timescaledb version %s, want 2.32.2", version)
+		}
+		if _, err := pool.Exec(ctx, "create table if not exists smoke_hyper (time timestamptz not null, value double precision)"); err != nil {
+			return err
+		}
+		if _, err := pool.Exec(ctx, "select create_hypertable('smoke_hyper', by_range('time'), if_not_exists => true)"); err != nil {
+			return err
+		}
+		_, err = pool.Exec(ctx, "drop table smoke_hyper")
+		return err
+	})
+}
+
+func TestMQTTSmoke(t *testing.T) {
+	eventually(t, "emqx mqtt", func(ctx context.Context) error {
+		received := make(chan string, 1)
+		opts := mqtt.NewClientOptions().
+			AddBroker("tcp://127.0.0.1:11883").
+			SetClientID(fmt.Sprintf("compose-smoke-%d", time.Now().UnixNano())).
+			SetCleanSession(true).
+			SetConnectTimeout(2 * time.Second).
+			SetKeepAlive(10 * time.Second)
+		client := mqtt.NewClient(opts)
+		connect := client.Connect()
+		if !connect.WaitTimeout(3*time.Second) || connect.Error() != nil {
+			return fmt.Errorf("connect: %w", connect.Error())
+		}
+		defer client.Disconnect(250)
+
+		topic := "smoke/loopback"
+		subscribe := client.Subscribe(topic, 1, func(_ mqtt.Client, msg mqtt.Message) {
+			received <- string(msg.Payload())
+		})
+		if !subscribe.WaitTimeout(3*time.Second) || subscribe.Error() != nil {
+			return fmt.Errorf("subscribe: %w", subscribe.Error())
+		}
+		publish := client.Publish(topic, 1, false, "mqtt smoke")
+		if !publish.WaitTimeout(3*time.Second) || publish.Error() != nil {
+			return fmt.Errorf("publish: %w", publish.Error())
+		}
+		select {
+		case payload := <-received:
+			if payload != "mqtt smoke" {
+				return fmt.Errorf("payload %q", payload)
+			}
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(3 * time.Second):
+			return fmt.Errorf("timed out waiting for loopback message")
+		}
 	})
 }
 
