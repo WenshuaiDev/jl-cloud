@@ -40,3 +40,22 @@
 - `protoc-gen-go-http/v3` is pinned by exact pseudo-version; never use `@latest`.
 - Do not manually edit files under `iot-platform/*/gen`.
 - `buf breaking` is bootstrapped only until the first baseline exists on `develop`; afterwards breaking changes fail CI.
+
+## 定版决策（用户确认，不可回退）
+
+- 依赖注入：**手动注入，禁止 wire**
+- TimescaleDB 时序库定版；ADR-16 国产化切换要求已撤销
+- Kratos v3 proto-first 主路线成立（证据：poc/kratos/RESULTS.md）
+
+## 关键陷阱（POC 实证）
+
+- Kratos v3 默认 application/json codec 是标准库 encoding/json（snake_case tag），camelCase 契约字段**静默丢弃**。所有服务必须 import `shared/platform/httpkit`（canonical codec 覆盖 + 统一错误编码器），iot-core 已接线验证
+- OpenAPI 生成缺陷：enum 输出 `integer/enum` 与 wire 字符串矛盾、oneof 无判别联合——需后处理修正器（未实施）
+
+## 垂直切片待办（按序）
+
+1. OpenAPI 后处理修正器（约 100 行）
+2. errors.proto 平台错误码枚举入 contracts
+3. 设备模拟器（批量/乱序/补传/重复/时钟漂移）
+4. 一根针切片：模拟设备→MQTT→codec→信封→Kafka→批量写TSDB→最新值缓存→查询API
+5. docker-compose 依赖环境（Kafka KRaft/PG/Valkey/S3）
