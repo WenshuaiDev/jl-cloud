@@ -1,0 +1,103 @@
+{
+  "db": "tdengine",
+  "started_at": "2026-12-09T18:26:01+08:00",
+  "experiments": [
+    {
+      "id": "T5",
+      "title": "乱序写入代价：顺序 vs 打散",
+      "metrics": {
+        "in_order_err": "",
+        "in_order_ms": 533,
+        "in_order_pts_per_sec": 300187,
+        "rows_after_shuffled": 160000,
+        "rows_expected": 160000,
+        "shuffled_err": "",
+        "shuffled_ms": 580,
+        "shuffled_pts_per_sec": 275862,
+        "slowdown_ratio": 1.08
+      },
+      "verdict": "OBSERVE",
+      "detail": "对比顺序/乱序吞吐比值。乱序是补传与边缘场景的常态，比值 \u003e2x 视为显著代价。",
+      "elapsed_ms": 1139
+    },
+    {
+      "id": "T6",
+      "title": "补传写入：新数据存在时写旧数据",
+      "metrics": {
+        "backfill_err": "",
+        "backfill_pts_per_sec": 314960,
+        "backfill_vs_main_ratio": 0.99,
+        "backfill_write_ms": 254,
+        "expected_total": 240000,
+        "main_pts_per_sec": 314341,
+        "main_write_ms": 509,
+        "rows_total": 240000
+      },
+      "verdict": "OBSERVE",
+      "detail": "补传写入吞吐与主写入对比。比值折算为同点数口径，\u003e1.5x 说明旧数据写入存在显著惩罚。",
+      "elapsed_ms": 777
+    },
+    {
+      "id": "T7",
+      "title": "per-point qualityMask 存储开销",
+      "metrics": {
+        "bytes_per_point_mixed": 0,
+        "bytes_per_point_zero": 0,
+        "storage_bytes_quality_mixed": -1,
+        "storage_bytes_quality_zero": -1
+      },
+      "verdict": "OBSERVE",
+      "detail": "qualityMask 列在全 0（高压缩）与混合分布下的存储对比。注：未压缩的baseline差异接近常数，列存压缩库差异会放大。",
+      "elapsed_ms": 1961
+    },
+    {
+      "id": "T8",
+      "title": "规模存储效率（bytes/point）",
+      "metrics": {
+        "bytes_per_point": 0,
+        "points": 3200000,
+        "rows_in_db": 3200000,
+        "storage_bytes": -1,
+        "write_err": "",
+        "write_ms": 9717,
+        "write_pts_per_sec": 329319
+      },
+      "verdict": "OBSERVE",
+      "detail": "默认配置（未调压缩/分层）的存储效率基线。Timescale 需单独评估开启压缩后的数字。",
+      "elapsed_ms": 9781
+    },
+    {
+      "id": "T9",
+      "title": "查询延迟：范围/最新值/多序列聚合",
+      "metrics": {
+        "agg16_p50_ms": 3,
+        "agg16_p99_ms": 4,
+        "latest_p50_us": 1679,
+        "latest_p99_us": 2119,
+        "range_p50_ms": 5,
+        "range_p99_ms": 6
+      },
+      "verdict": "OBSERVE",
+      "detail": "笔记本单机指标的相对参照，非生产容量结论。关注各库间的数量级差异。",
+      "elapsed_ms": 284
+    },
+    {
+      "id": "T10",
+      "title": "写入路径成本：朴素 vs 首值不可变",
+      "metrics": {
+        "fww_cost_ratio": 1.51,
+        "fww_err": "",
+        "fww_ms": 757,
+        "fww_path": "应用侧读前检测（SELECT 已存在键→仅插缺失）+ 批量 INSERT；存在竞态",
+        "fww_pts_per_sec": 211360,
+        "naive_ms": 499,
+        "naive_pts_per_sec": 320641,
+        "rows_after_fww": 160000,
+        "rows_expected": 160000
+      },
+      "verdict": "OBSERVE",
+      "detail": "全部新键场景下 FWW 相对朴素写的吞吐比。该比值是为首值不可变支付的常驻写入税。",
+      "elapsed_ms": 1273
+    }
+  ]
+}

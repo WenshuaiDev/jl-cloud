@@ -1,0 +1,77 @@
+{
+  "db": "iotdb",
+  "started_at": "2026-12-09T18:28:18+08:00",
+  "experiments": [
+    {
+      "id": "T1",
+      "title": "同键同值重复写：朴素路径行为",
+      "metrics": {
+        "first_write_err": "",
+        "rows_at_key_after_dup": 1,
+        "second_write_err": "",
+        "second_write_err_detail": "",
+        "values_at_key": [
+          23.5
+        ]
+      },
+      "verdict": "OBSERVE",
+      "detail": "重复键写入静默成功且仅一行（覆盖或去重）。含义：同值重写无害（幂等天然成立），但需 T2 判定异值时是否覆盖。",
+      "elapsed_ms": 668
+    },
+    {
+      "id": "T2",
+      "title": "同键异值写入：朴素路径行为（覆盖/报错/并存）",
+      "metrics": {
+        "first_write_err": "",
+        "rows_at_key": 1,
+        "second_write_err": "",
+        "second_write_err_detail": "",
+        "values_at_key": [
+          15
+        ]
+      },
+      "verdict": "FAIL",
+      "detail": "异值重写静默覆盖（后写覆盖先写）：裸用时原始值丢失，直接违反设计文档『原始数据不可变』红线，必须有额外机制兜底。",
+      "elapsed_ms": 135
+    },
+    {
+      "id": "T3",
+      "title": "首值不可变（first-write-wins）实现路径验证",
+      "metrics": {
+        "first_value_preserved": true,
+        "fww_conflict_affected": 0,
+        "fww_conflict_err": "",
+        "fww_conflict_err_detail": "",
+        "fww_dup_affected": 0,
+        "fww_first_affected": 1,
+        "fww_first_err": "",
+        "fww_path": "应用侧读前检测（SELECT 已存在键→仅插缺失）+ tablet 写入；存在竞态",
+        "rows_at_key": 1,
+        "values_at_key": [
+          10
+        ]
+      },
+      "verdict": "PASS",
+      "detail": "首值不可变可实现。路径：应用侧读前检测（SELECT 已存在键→仅插缺失）+ tablet 写入；存在竞态",
+      "elapsed_ms": 89
+    },
+    {
+      "id": "T4",
+      "title": "写入侧冲突检测的成本与正确性",
+      "metrics": {
+        "detect_batch_size": 500,
+        "detect_checked": 500,
+        "detect_conflicts": 100,
+        "detect_cost_us_per_point": 206,
+        "detect_duplicates": 300,
+        "detect_duration_ms": 103,
+        "detect_notfound": 100,
+        "preload_affected": 8000,
+        "preload_ms": 215
+      },
+      "verdict": "PASS",
+      "detail": "写入侧冲突检测可行，计数准确。成本指标用于推算生产每批开销。",
+      "elapsed_ms": 358
+    }
+  ]
+}

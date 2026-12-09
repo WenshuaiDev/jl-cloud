@@ -1,0 +1,20 @@
+# EMQX 6.3.3 POC 单机部署
+# 注意：仅用于行为验证。20 万连接级验证需在正式集群环境另行执行。
+services:
+  emqx:
+    image: emqx/emqx:6.3.3
+    container_name: poc-emqx
+    ports:
+      - "1883:1883"   # MQTT TCP
+      - "8883:8883"   # MQTT TLS
+      - "18083:18083" # Dashboard + REST API
+    environment:
+      EMQX_DASHBOARD__DEFAULT_USERNAME: admin
+      EMQX_DASHBOARD__DEFAULT_PASSWORD: poc-test-only
+      # 离线消息与队列：按 POC 需要调大以免干扰行为观察
+      EMQX_MQTT__MAX_INFLIGHT: 1000
+    healthcheck:
+      test: ["CMD", "/opt/emqx/bin/emqx", "ctl", "status"]
+      interval: 5s
+      timeout: 3s
+      retries: 30

@@ -1,0 +1,77 @@
+{
+  "db": "timescaledb",
+  "started_at": "2026-12-09T18:22:55+08:00",
+  "experiments": [
+    {
+      "id": "T1",
+      "title": "同键同值重复写：朴素路径行为",
+      "metrics": {
+        "first_write_err": "",
+        "rows_at_key_after_dup": 1,
+        "second_write_err": "ERROR: duplicate key value violates unique constraint \"7_points_pkey\" (SQLSTATE 23505)",
+        "second_write_err_detail": "ERROR: duplicate key value violates unique constraint \"7_points_pkey\" (SQLSTATE 23505)",
+        "values_at_key": [
+          23.5
+        ]
+      },
+      "verdict": "OBSERVE",
+      "detail": "重复键写入报错。含义：朴素批量写入遇重复即失败（整批可能失败），写入方必须显式处理幂等，否则至少一次重试会毒化批次。",
+      "elapsed_ms": 11
+    },
+    {
+      "id": "T2",
+      "title": "同键异值写入：朴素路径行为（覆盖/报错/并存）",
+      "metrics": {
+        "first_write_err": "",
+        "rows_at_key": 1,
+        "second_write_err": "ERROR: duplicate key value violates unique constraint \"8_points_pkey\" (SQLSTATE 23505)",
+        "second_write_err_detail": "ERROR: duplicate key value violates unique constraint \"8_points_pkey\" (SQLSTATE 23505)",
+        "values_at_key": [
+          10
+        ]
+      },
+      "verdict": "OBSERVE",
+      "detail": "异值重写报错：写侧有键保护，但是否区分同值/异值需看错误内容。",
+      "elapsed_ms": 10
+    },
+    {
+      "id": "T3",
+      "title": "首值不可变（first-write-wins）实现路径验证",
+      "metrics": {
+        "first_value_preserved": true,
+        "fww_conflict_affected": 0,
+        "fww_conflict_err": "",
+        "fww_conflict_err_detail": "",
+        "fww_dup_affected": 0,
+        "fww_first_affected": 1,
+        "fww_first_err": "",
+        "fww_path": "INSERT ... ON CONFLICT (series,ts) DO NOTHING（单 roundtrip/批，无额外读）",
+        "rows_at_key": 1,
+        "values_at_key": [
+          10
+        ]
+      },
+      "verdict": "PASS",
+      "detail": "首值不可变可实现。路径：INSERT ... ON CONFLICT (series,ts) DO NOTHING（单 roundtrip/批，无额外读）",
+      "elapsed_ms": 10
+    },
+    {
+      "id": "T4",
+      "title": "写入侧冲突检测的成本与正确性",
+      "metrics": {
+        "detect_batch_size": 500,
+        "detect_checked": 500,
+        "detect_conflicts": 100,
+        "detect_cost_us_per_point": 6,
+        "detect_duplicates": 300,
+        "detect_duration_ms": 3,
+        "detect_notfound": 100,
+        "preload_affected": 8000,
+        "preload_ms": 86
+      },
+      "verdict": "PASS",
+      "detail": "写入侧冲突检测可行，计数准确。成本指标用于推算生产每批开销。",
+      "elapsed_ms": 96
+    }
+  ]
+}

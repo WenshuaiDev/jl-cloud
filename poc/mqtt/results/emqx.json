@@ -1,0 +1,108 @@
+{
+  "broker": "emqx",
+  "started_at": "2026-12-09T18:39:29+08:00",
+  "results": [
+    {
+      "id": "M1",
+      "title": "QoS 0/1/2 收发正确性与往返延迟",
+      "metrics": {
+        "qos0_pub_ms": 1,
+        "qos0_recv": 50,
+        "qos1_pub_ms": 31,
+        "qos1_recv": 50,
+        "qos2_pub_ms": 36,
+        "qos2_recv": 50
+      },
+      "verdict": "PASS",
+      "detail": "三种 QoS 级别收发正确。"
+    },
+    {
+      "id": "M2",
+      "title": "持久会话离线消息（QoS1 订阅）",
+      "metrics": {
+        "expected": 100,
+        "offline_received": 100,
+        "published": 100
+      },
+      "verdict": "PASS",
+      "detail": "持久会话离线消息完整投递。"
+    },
+    {
+      "id": "M3",
+      "title": "QoS0 订阅的离线行为（规范：不应投递）",
+      "metrics": {
+        "offline_received": 50
+      },
+      "verdict": "OBSERVE",
+      "detail": "QoS0 订阅离线后仍收到 50 条（实现差异，需查文档确认语义）"
+    },
+    {
+      "id": "M4",
+      "title": "重连风暴：300 客户端同时断开重连",
+      "metrics": {
+        "initial_connect_fail": 0,
+        "initial_connect_ms": 66,
+        "initial_connect_ok": 300,
+        "storm_reconnect_ok": 261,
+        "storm_reconnect_total_ms": 160,
+        "storm_size": 300
+      },
+      "verdict": "OBSERVE",
+      "detail": "重连成功 261/300"
+    },
+    {
+      "id": "M5",
+      "title": "单主题消息顺序性",
+      "metrics": {
+        "in_order": true,
+        "received": 1000
+      },
+      "verdict": "PASS",
+      "detail": "1000 条消息严格有序。"
+    },
+    {
+      "id": "M6",
+      "title": "retained 消息行为",
+      "metrics": {
+        "got_retained": true
+      },
+      "verdict": "PASS",
+      "detail": "retained 消息正常投递给新订阅者。"
+    },
+    {
+      "id": "M7",
+      "title": "共享订阅（消费负载均衡）",
+      "metrics": {
+        "both_active": true,
+        "exactly_once_split": true,
+        "sub1_received": 50,
+        "sub2_received": 50,
+        "total_received": 100
+      },
+      "verdict": "PASS",
+      "detail": "共享订阅负载均摊且无重复。"
+    },
+    {
+      "id": "M8",
+      "title": "Broker 监控指标端点可用性",
+      "metrics": {
+        "note": "broker-specific，见 RESULTS.md 手工验证部分"
+      },
+      "verdict": "OBSERVE",
+      "detail": "监控端点因 broker 而异，单独验证并记录在报告中。"
+    },
+    {
+      "id": "M9",
+      "title": "补传风暴：离线重连后突发上行",
+      "metrics": {
+        "burst_msgs_per_sec": 4329,
+        "burst_publish_ms": 461,
+        "burst_size": 2000,
+        "publish_timeouts": 0,
+        "received": 2000
+      },
+      "verdict": "PASS",
+      "detail": "补传风暴全部送达，无丢失。"
+    }
+  ]
+}
