@@ -14,6 +14,7 @@ import (
 	platformconfig "github.com/WenshuaiDev/jl-cloud/shared/platform/config"
 	"github.com/WenshuaiDev/jl-cloud/shared/platform/logging"
 	platformruntime "github.com/WenshuaiDev/jl-cloud/shared/platform/runtime"
+	"github.com/WenshuaiDev/jl-cloud/shared/platform/httpkit"
 	kratosgrpc "github.com/go-kratos/kratos/v3/transport/grpc"
 	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 )
@@ -64,7 +65,10 @@ func main() {
 	admin.SetReady(true)
 
 	svc := serverinfo.New(cfg.Service.Name, cfg.Service.Version, gitCommit, time.Now())
-	httpSrv := kratoshttp.NewServer(kratoshttp.Address(cfg.Kratos.HTTPListen))
+	httpSrv := kratoshttp.NewServer(
+		kratoshttp.Address(cfg.Kratos.HTTPListen),
+		kratoshttp.ErrorEncoder(httpkit.ErrorEncoder),
+	)
 	controlv1.RegisterServiceInfoServiceHTTPServer(httpSrv, svc)
 	grpcSrv := kratosgrpc.NewServer(kratosgrpc.Address(cfg.Kratos.GRPCListen))
 	controlv1.RegisterServiceInfoServiceServer(grpcSrv, svc)
