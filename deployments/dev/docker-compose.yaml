@@ -35,12 +35,14 @@ services:
     entrypoint: ["/bin/bash", "-c"]
     command:
       - |
-        for topic in iot.raw.v1 iot.decoded.v1 iot.normalized.v1 iot.quarantine.v1 iot.device-event.v1 iot.command-event.v1 iot.quality-event.v1 iot.management-outbox.v1; do
+        for topic in iot.normalized.v1 iot.quarantine.v1 iot.device-event.v1 iot.command-event.v1 iot.quality-event.v1 iot.management-outbox.v1; do
           /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic "$$topic" --partitions 3 --replication-factor 1
         done
 
+  # Development convenience instance: metadata DB and TimescaleDB time-series DB share one PG instance.
+  # Production topology and licensing/compression settings are separate decisions.
   postgres:
-    image: postgres:18.7-alpine
+    image: timescale/timescaledb:2.32.2-pg17
     container_name: jl-cloud-dev-postgres
     environment:
       POSTGRES_USER: iot
@@ -54,7 +56,26 @@ services:
       timeout: 5s
       retries: 20
     volumes:
-      - postgres18-data:/var/lib/postgresql
+      - timescaledb-data:/var/lib/postgresql/data
+
+
+  # EMQX is used here only for local development/verification; commercial/BSL review is tracked separately.
+  emqx:
+    image: emqx/emqx:6.3.3
+    container_name: jl-cloud-dev-emqx
+    environment:
+      EMQX_DASHBOARD__DEFAULT_USERNAME: admin
+      EMQX_DASHBOARD__DEFAULT_PASSWORD: dev-only-password
+    ports:
+      - "127.0.0.1:11883:1883"
+      - "127.0.0.1:18084:18083"
+    healthcheck:
+      test: ["CMD", "/opt/emqx/bin/emqx", "ctl", "status"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - emqx-data:/opt/emqx/data
 
   valkey:
     image: valkey/valkey:9.2.2-alpine
@@ -99,6 +120,7 @@ services:
 
 volumes:
   kafka-data:
-  postgres18-data:
+  timescaledb-data:
+  emqx-data:
   valkey-data:
   seaweedfs-data:

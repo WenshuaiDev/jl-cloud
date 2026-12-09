@@ -887,11 +887,9 @@ Kafka 4.x KRaft
 - 订阅分发缓冲；
 - 死信与质量事件通道。
 
-建议 topic：
+> **修订（ADR-0003）**：遥测主管线采用进程内管线 + 单输出 topic；`iot.raw.v1`/`iot.decoded.v1` 不再创建。下面是当前有效 topic：
 
 ```text
-iot.raw.v1
-iot.decoded.v1
 iot.normalized.v1
 iot.quarantine.v1
 iot.device-event.v1
@@ -930,15 +928,14 @@ iot.management-outbox.v1
 ## 9.3 推荐 Go 管线结构
 
 ```text
-Kafka raw batch
+MQTT/EMQX message
    ↓
-iot-codec-runtime       协议解码
+iot-access 进程内管线
+   ├─ decode              协议解码
+   ├─ normalize           标准化/schema校验/时间处理
+   └─ quality             去重/乱序/补传/质量码
    ↓
-iot-normalizer          标准化/schema校验/时间处理
-   ↓
-iot-quality-inline      去重/乱序/补传/质量码
-   ↓
-Kafka normalized batch
+Kafka iot.normalized.v1
    ├─ iot-tsdb-writer       批量写入时序库
    ├─ iot-latest-writer     最新值/在线状态缓存
    ├─ iot-subscription      订阅分发
