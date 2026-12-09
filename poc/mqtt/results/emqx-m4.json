@@ -1,0 +1,21 @@
+{
+  "broker": "emqx",
+  "started_at": "2026-12-09T18:39:56+08:00",
+  "results": [
+    {
+      "id": "M4",
+      "title": "重连风暴：300 客户端同时断开重连",
+      "metrics": {
+        "initial_connect_fail": 0,
+        "initial_connect_ms": 55,
+        "initial_connect_ok": 300,
+        "storm_errors": {},
+        "storm_reconnect_ok": 300,
+        "storm_reconnect_total_ms": 165,
+        "storm_size": 300
+      },
+      "verdict": "PASS",
+      "detail": "300 并发重连全部成功。"
+    }
+  ]
+}

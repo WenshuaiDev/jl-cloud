@@ -1,0 +1,39 @@
+syntax = "proto3";
+package iot.v1;
+
+option go_package = "poc-kratos/api/iot/v1;v1";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/field_mask.proto";
+
+// 通用分页：管理面用页码，数据面用游标
+message PageRequest {
+  int32 page = 1;
+  int32 page_size = 2;
+}
+
+message PageResponse {
+  int32 total = 1;
+  int32 page = 2;
+  int32 page_size = 3;
+}
+
+// 游标分页（数据面，对应设计文档订阅拉取语义）
+message CursorRequest {
+  string cursor = 1;
+  int32 limit = 2;
+}
+
+message CursorResponse {
+  string next_cursor = 1;
+  bool has_more = 2;
+}
+
+// 平台统一错误结构（对应选型文档 custom error encoder 目标形态）
+message ErrorDetail {
+  int32 code = 1;
+  string reason = 2;
+  string message = 3;
+  string trace_id = 4;
+  map<string, string> metadata = 5;
+}

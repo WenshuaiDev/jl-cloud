@@ -1,0 +1,10 @@
+service:
+  name: iot-data
+  version: dev
+logging:
+  level: info
+  format: json
+admin:
+  listen: 127.0.0.1:18083
+  shutdown_timeout: 5s
+  enable_pprof: true

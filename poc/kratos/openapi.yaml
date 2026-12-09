@@ -1,0 +1,456 @@
+# Generated with protoc-gen-openapi
+# https://github.com/google/gnostic/tree/master/cmd/protoc-gen-openapi
+
+openapi: 3.0.3
+info:
+    title: ""
+    version: 0.0.1
+paths:
+    /openapi/v1/commands:
+        post:
+            tags:
+                - CommandService
+            description: 下行命令（异步模型：返回 commandId，结果走事件）
+            operationId: CommandService_SendCommand
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/iot.v1.SendCommandRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/iot.v1.SendCommandResponse'
+    /openapi/v1/devices:
+        post:
+            tags:
+                - DeviceService
+            description: 创建设备
+            operationId: DeviceService_CreateDevice
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/iot.v1.CreateDeviceRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/iot.v1.CreateDeviceResponse'
+    /openapi/v1/devices/{deviceId}:
+        get:
+            tags:
+                - DeviceService
+            description: 查询单个设备
+            operationId: DeviceService_GetDevice
+            parameters:
+                - name: deviceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/iot.v1.GetDeviceResponse'
+        patch:
+            tags:
+                - DeviceService
+            description: FieldMask 部分更新
+            operationId: DeviceService_UpdateDevice
+            parameters:
+                - name: deviceId
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/iot.v1.UpdateDeviceRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/iot.v1.UpdateDeviceResponse'
+    /openapi/v1/subscriptions:
+        post:
+            tags:
+                - SubscriptionService
+            description: 创建订阅
+            operationId: SubscriptionService_CreateSubscription
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/iot.v1.CreateSubscriptionRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/iot.v1.CreateSubscriptionResponse'
+    /openapi/v1/telemetry/query:
+        post:
+            tags:
+                - TelemetryService
+            description: 历史数据查询
+            operationId: TelemetryService_QueryTelemetry
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/iot.v1.QueryTelemetryRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/iot.v1.QueryTelemetryResponse'
+    /openapi/v1/telemetry/stream:
+        get:
+            tags:
+                - TelemetryService
+            description: 实时遥测流（SSE）
+            operationId: TelemetryService_StreamTelemetry
+            parameters:
+                - name: deviceIds
+                  in: query
+                  schema:
+                    type: array
+                    items:
+                        type: string
+                - name: channelIds
+                  in: query
+                  schema:
+                    type: array
+                    items:
+                        type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/iot.v1.TelemetryPoint'
+components:
+    schemas:
+        iot.v1.ChannelValue:
+            type: object
+            properties:
+                doubleValue:
+                    type: number
+                    format: double
+                intValue:
+                    type: string
+                boolValue:
+                    type: boolean
+                stringValue:
+                    type: string
+                blobValue:
+                    type: string
+                    format: bytes
+            description: 通道值：oneof 是契约生成质量的 key 验证点
+        iot.v1.Command:
+            type: object
+            properties:
+                commandId:
+                    type: string
+                deviceId:
+                    type: string
+                params:
+                    $ref: '#/components/schemas/iot.v1.CommandParams'
+                status:
+                    enum:
+                        - COMMAND_STATUS_UNSPECIFIED
+                        - COMMAND_STATUS_CREATED
+                        - COMMAND_STATUS_SENT
+                        - COMMAND_STATUS_ACKED
+                        - COMMAND_STATUS_SUCCEEDED
+                        - COMMAND_STATUS_FAILED
+                        - COMMAND_STATUS_TIMEOUT
+                    type: string
+                    format: enum
+                createdAt:
+                    type: string
+                    format: date-time
+                expiresAt:
+                    type: string
+                    format: date-time
+        iot.v1.CommandParams:
+            type: object
+            properties:
+                setSampleRate:
+                    $ref: '#/components/schemas/iot.v1.SetSampleRateParams'
+                reboot:
+                    $ref: '#/components/schemas/iot.v1.RebootParams'
+                otaTrigger:
+                    $ref: '#/components/schemas/iot.v1.OtaTriggerParams'
+            description: 命令参数：oneof 多态请求体（OpenAPI 生成的已知弱点，必须验证）
+        iot.v1.CreateDeviceRequest:
+            type: object
+            properties:
+                productId:
+                    type: string
+                displayName:
+                    type: string
+                attributes:
+                    type: object
+                    additionalProperties:
+                        type: string
+                externalId:
+                    type: string
+                    description: optional 标量：验证生成质量（Kratos/OpenAPI/TS 三层）
+        iot.v1.CreateDeviceResponse:
+            type: object
+            properties:
+                device:
+                    $ref: '#/components/schemas/iot.v1.Device'
+        iot.v1.CreateSubscriptionRequest:
+            type: object
+            properties:
+                name:
+                    type: string
+                deviceFilter:
+                    type: array
+                    items:
+                        type: string
+                target:
+                    $ref: '#/components/schemas/iot.v1.SubscriptionTarget'
+        iot.v1.CreateSubscriptionResponse:
+            type: object
+            properties:
+                subscription:
+                    $ref: '#/components/schemas/iot.v1.Subscription'
+        iot.v1.CursorRequest:
+            type: object
+            properties:
+                cursor:
+                    type: string
+                limit:
+                    type: integer
+                    format: int32
+            description: 游标分页（数据面，对应设计文档订阅拉取语义）
+        iot.v1.CursorResponse:
+            type: object
+            properties:
+                nextCursor:
+                    type: string
+                hasMore:
+                    type: boolean
+        iot.v1.Device:
+            type: object
+            properties:
+                deviceId:
+                    type: string
+                productId:
+                    type: string
+                displayName:
+                    type: string
+                status:
+                    enum:
+                        - DEVICE_STATUS_UNSPECIFIED
+                        - DEVICE_STATUS_PENDING
+                        - DEVICE_STATUS_ACTIVE
+                        - DEVICE_STATUS_ONLINE
+                        - DEVICE_STATUS_OFFLINE
+                        - DEVICE_STATUS_DISABLED
+                        - DEVICE_STATUS_DECOMMISSIONED
+                    type: string
+                    format: enum
+                createdAt:
+                    type: string
+                    format: date-time
+                activatedAt:
+                    type: string
+                    format: date-time
+                attributes:
+                    type: object
+                    additionalProperties:
+                        type: string
+                channelCount:
+                    type: string
+                identityHash:
+                    type: string
+                    format: bytes
+        iot.v1.GetDeviceResponse:
+            type: object
+            properties:
+                device:
+                    $ref: '#/components/schemas/iot.v1.Device'
+        iot.v1.OtaTriggerParams:
+            type: object
+            properties:
+                firmwareVersion:
+                    type: string
+                packageUrl:
+                    type: string
+        iot.v1.QueryTelemetryRequest:
+            type: object
+            properties:
+                deviceId:
+                    type: string
+                channelIds:
+                    type: array
+                    items:
+                        type: string
+                startTime:
+                    type: string
+                    format: date-time
+                endTime:
+                    type: string
+                    format: date-time
+                aggregation:
+                    enum:
+                        - AGGREGATION_UNSPECIFIED
+                        - AGGREGATION_RAW
+                        - AGGREGATION_AVG
+                        - AGGREGATION_MAX
+                        - AGGREGATION_MIN
+                        - AGGREGATION_LAST
+                    type: string
+                    format: enum
+                intervalMs:
+                    type: string
+                qualityFilter:
+                    type: integer
+                    format: uint32
+                page:
+                    $ref: '#/components/schemas/iot.v1.CursorRequest'
+            description: 历史查询：POST body 含嵌套/枚举/时间/分页
+        iot.v1.QueryTelemetryResponse:
+            type: object
+            properties:
+                points:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/iot.v1.TelemetryPoint'
+                page:
+                    $ref: '#/components/schemas/iot.v1.CursorResponse'
+        iot.v1.RebootParams:
+            type: object
+            properties:
+                force:
+                    type: boolean
+        iot.v1.SendCommandRequest:
+            type: object
+            properties:
+                deviceId:
+                    type: string
+                params:
+                    $ref: '#/components/schemas/iot.v1.CommandParams'
+                timeout:
+                    pattern: ^-?(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,9})?s$
+                    type: string
+                asyncNotify:
+                    type: boolean
+        iot.v1.SendCommandResponse:
+            type: object
+            properties:
+                command:
+                    $ref: '#/components/schemas/iot.v1.Command'
+        iot.v1.SetSampleRateParams:
+            type: object
+            properties:
+                channelId:
+                    type: string
+                rateHz:
+                    type: integer
+                    format: int32
+        iot.v1.StreamTarget:
+            type: object
+            properties:
+                useCursorPull:
+                    type: boolean
+        iot.v1.Subscription:
+            type: object
+            properties:
+                subscriptionId:
+                    type: string
+                name:
+                    type: string
+                deviceFilter:
+                    type: array
+                    items:
+                        type: string
+                target:
+                    $ref: '#/components/schemas/iot.v1.SubscriptionTarget'
+                createdAt:
+                    type: string
+                    format: date-time
+        iot.v1.SubscriptionTarget:
+            type: object
+            properties:
+                webhook:
+                    $ref: '#/components/schemas/iot.v1.WebhookTarget'
+                stream:
+                    $ref: '#/components/schemas/iot.v1.StreamTarget'
+            description: 订阅目标：oneof 第二验证点
+        iot.v1.TelemetryPoint:
+            type: object
+            properties:
+                deviceId:
+                    type: string
+                channelId:
+                    type: string
+                eventTime:
+                    type: string
+                    format: date-time
+                ingestTime:
+                    type: string
+                    format: date-time
+                value:
+                    $ref: '#/components/schemas/iot.v1.ChannelValue'
+                qualityMask:
+                    type: integer
+                    format: uint32
+        iot.v1.UpdateDeviceRequest:
+            type: object
+            properties:
+                deviceId:
+                    type: string
+                device:
+                    $ref: '#/components/schemas/iot.v1.Device'
+                updateMask:
+                    type: string
+                    format: field-mask
+            description: FieldMask 更新：验证 update_mask 生成质量
+        iot.v1.UpdateDeviceResponse:
+            type: object
+            properties:
+                device:
+                    $ref: '#/components/schemas/iot.v1.Device'
+        iot.v1.WebhookTarget:
+            type: object
+            properties:
+                url:
+                    type: string
+                headers:
+                    type: object
+                    additionalProperties:
+                        type: string
+                secretRef:
+                    type: string
+tags:
+    - name: CommandService
+    - name: DeviceService
+    - name: SubscriptionService
+    - name: TelemetryService

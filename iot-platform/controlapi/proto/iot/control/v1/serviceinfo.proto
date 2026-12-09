@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package iot.control.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/WenshuaiDev/jl-cloud/iot-platform/controlapi/gen/go/iot/control/v1;controlv1";
+
+// ServiceInfoService exposes operational build and runtime identity. It is an
+// internal control-plane contract and must not be published through the OHS.
+service ServiceInfoService {
+  rpc GetServiceInfo(GetServiceInfoRequest) returns (GetServiceInfoResponse) {
+    option (google.api.http) = {get: "/internal/iot/v1/service-info"};
+  }
+}
+
+message GetServiceInfoRequest {}
+
+message GetServiceInfoResponse {
+  string service_name = 1;
+  string service_version = 2;
+  string git_commit = 3;
+  string go_version = 4;
+  google.protobuf.Timestamp started_at = 5;
+}

@@ -1,0 +1,17 @@
+# Build outputs
+poc/*/harness/poc-*
+*.test
+bin/
+dist/
+coverage.out
+
+# Local environment
+.env
+*.local
+
+# OS/editor
+.DS_Store
+
+# Temporary files
+*.log
+tmp/

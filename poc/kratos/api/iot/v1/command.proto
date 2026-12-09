@@ -1,0 +1,71 @@
+syntax = "proto3";
+package iot.v1;
+
+option go_package = "poc-kratos/api/iot/v1;v1";
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/duration.proto";
+
+// 命令参数：oneof 多态请求体（OpenAPI 生成的已知弱点，必须验证）
+message CommandParams {
+  oneof params {
+    SetSampleRateParams set_sample_rate = 1;
+    RebootParams reboot = 2;
+    OtaTriggerParams ota_trigger = 3;
+  }
+}
+
+message SetSampleRateParams {
+  string channel_id = 1;
+  int32 rate_hz = 2;
+}
+
+message RebootParams {
+  bool force = 1;
+}
+
+message OtaTriggerParams {
+  string firmware_version = 1;
+  string package_url = 2;
+}
+
+enum CommandStatus {
+  COMMAND_STATUS_UNSPECIFIED = 0;
+  COMMAND_STATUS_CREATED = 1;
+  COMMAND_STATUS_SENT = 2;
+  COMMAND_STATUS_ACKED = 3;
+  COMMAND_STATUS_SUCCEEDED = 4;
+  COMMAND_STATUS_FAILED = 5;
+  COMMAND_STATUS_TIMEOUT = 6;
+}
+
+message Command {
+  string command_id = 1;
+  string device_id = 2;
+  CommandParams params = 3;
+  CommandStatus status = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp expires_at = 6;
+}
+
+message SendCommandRequest {
+  string device_id = 1;
+  CommandParams params = 2;
+  google.protobuf.Duration timeout = 3;  // 验证 duration JSON 表现
+  bool async_notify = 4;
+}
+
+message SendCommandResponse {
+  Command command = 1;
+}
+
+service CommandService {
+  // 下行命令（异步模型：返回 commandId，结果走事件）
+  rpc SendCommand(SendCommandRequest) returns (SendCommandResponse) {
+    option (google.api.http) = {
+      post: "/openapi/v1/commands"
+      body: "*"
+    };
+  }
+}

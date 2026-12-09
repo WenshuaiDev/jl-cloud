@@ -1,0 +1,18 @@
+# VerneMQ 2.2.1 POC 单机部署
+services:
+  vernemq:
+    image: vernemq/vernemq:2.2.1
+    container_name: poc-vernemq
+    ports:
+      - "1883:1883"
+      - "8888:8888"   # status/metrics
+    environment:
+      DOCKER_VERNEMQ_ACCEPT_EULA: "yes"
+      DOCKER_VERNEMQ_ALLOW_ANONYMOUS: "on"
+      # 离线队列容量，POC 行为观察用
+      DOCKER_VERNEMQ_MAX_OFFLINE_MESSAGES: "10000"
+    healthcheck:
+      test: ["CMD-SHELL", "vmq-admin cluster show | grep -q true || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30

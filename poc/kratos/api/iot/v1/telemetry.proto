@@ -1,0 +1,77 @@
+syntax = "proto3";
+package iot.v1;
+
+option go_package = "poc-kratos/api/iot/v1;v1";
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+import "iot/v1/common.proto";
+
+// 聚合类型枚举
+enum Aggregation {
+  AGGREGATION_UNSPECIFIED = 0;
+  AGGREGATION_RAW = 1;
+  AGGREGATION_AVG = 2;
+  AGGREGATION_MAX = 3;
+  AGGREGATION_MIN = 4;
+  AGGREGATION_LAST = 5;
+}
+
+// 通道值：oneof 是契约生成质量的 key 验证点
+message ChannelValue {
+  oneof kind {
+    double double_value = 1;
+    int64 int_value = 2;
+    bool bool_value = 3;
+    string string_value = 4;
+    bytes blob_value = 5;
+  }
+}
+
+message TelemetryPoint {
+  string device_id = 1;
+  string channel_id = 2;
+  google.protobuf.Timestamp event_time = 3;
+  google.protobuf.Timestamp ingest_time = 4;
+  ChannelValue value = 5;
+  uint32 quality_mask = 6;
+}
+
+// 历史查询：POST body 含嵌套/枚举/时间/分页
+message QueryTelemetryRequest {
+  string device_id = 1;
+  repeated string channel_ids = 2;
+  google.protobuf.Timestamp start_time = 3;
+  google.protobuf.Timestamp end_time = 4;
+  Aggregation aggregation = 5;
+  int64 interval_ms = 6;
+  uint32 quality_filter = 7;  // bitmask 过滤，验证 uint32 JSON 表现
+  CursorRequest page = 8;
+}
+
+message QueryTelemetryResponse {
+  repeated TelemetryPoint points = 1;
+  CursorResponse page = 2;
+}
+
+// SSE 流式订阅（server streaming → SSE 的核心验证）
+message StreamTelemetryRequest {
+  repeated string device_ids = 1;
+  repeated string channel_ids = 2;
+}
+
+service TelemetryService {
+  // 历史数据查询
+  rpc QueryTelemetry(QueryTelemetryRequest) returns (QueryTelemetryResponse) {
+    option (google.api.http) = {
+      post: "/openapi/v1/telemetry/query"
+      body: "*"
+    };
+  }
+  // 实时遥测流（SSE）
+  rpc StreamTelemetry(StreamTelemetryRequest) returns (stream TelemetryPoint) {
+    option (google.api.http) = {
+      get: "/openapi/v1/telemetry/stream"
+    };
+  }
+}

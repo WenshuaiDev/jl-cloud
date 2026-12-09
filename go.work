@@ -1,0 +1,23 @@
+go 1.27.0
+
+use (
+	./shared/stream
+	./shared/platform
+	./iot-platform/contracts
+	./iot-platform/controlapi
+	./iot-platform/pipeline
+	./iot-platform/services/iot-access
+	./iot-platform/services/iot-core
+	./iot-platform/services/iot-data
+	./iot-platform/integration
+)
+
+replace github.com/WenshuaiDev/jl-cloud/shared/stream v0.0.0 => ./shared/stream
+
+replace github.com/WenshuaiDev/jl-cloud/shared/platform v0.0.0 => ./shared/platform
+
+replace github.com/WenshuaiDev/jl-cloud/iot-platform/contracts v0.0.0 => ./iot-platform/contracts
+
+replace github.com/WenshuaiDev/jl-cloud/iot-platform/controlapi v0.0.0 => ./iot-platform/controlapi
+
+replace github.com/WenshuaiDev/jl-cloud/iot-platform/pipeline v0.0.0 => ./iot-platform/pipeline
