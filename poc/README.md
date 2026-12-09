@@ -7,7 +7,7 @@
 
 | POC | 状态 | 报告 | 核心结论 |
 |---|---|---|---|
-| 时序库（TDengine/IoTDB/TimescaleDB） | ✅ 2026-12-09 | [tsdb/RESULTS.md](tsdb/RESULTS.md) | **正确性语义是唯一决定性差异**：只有 TimescaleDB 能原生保证首值不可变+冲突识别；建议 Timescale 主选、IoTDB 许可证驱动次选、TDengine 不推荐 |
+| 时序库（TDengine/IoTDB/TimescaleDB） | ✅ 2026-12-09 | [tsdb/RESULTS.md](tsdb/RESULTS.md) | **正确性语义是唯一决定性差异**：只有 TimescaleDB 能原生保证首值不可变+冲突识别；定版 Timescale 主选、IoTDB 许可证驱动次选。**补充约束（ADR-16）**：国产化可切换性为强制要求——正确性必须数据库无关，Timescale 键保护仅作机会性增强；本 harness 将进化为 TSAL adapter 契约测试套件，TDengine adapter 须持续维护（见选型文档 11.7） |
 | MQTT Broker（EMQX/VerneMQ） | ✅ 2026-12-09 | [mqtt/RESULTS.md](mqtt/RESULTS.md) | **功能行为两者均满足一期需求**；决策变量是许可证成本与集群运维成熟度，维持 EMQX 首选+许可证前置确认、VerneMQ 备选 |
 
 ## ADR-08 前置条件状态
