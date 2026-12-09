@@ -29,5 +29,3 @@ require (
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261202194610-22e8acf14972 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
-
-replace github.com/WenshuaiDev/jl-cloud/shared/platform => ../../../shared/platform

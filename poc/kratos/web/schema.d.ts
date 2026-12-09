@@ -125,8 +125,11 @@ export interface components {
             commandId?: string;
             deviceId?: string;
             params?: components["schemas"]["iot.v1.CommandParams"];
-            /** Format: enum */
-            status?: number;
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            status?: "COMMAND_STATUS_UNSPECIFIED" | "COMMAND_STATUS_CREATED" | "COMMAND_STATUS_SENT" | "COMMAND_STATUS_ACKED" | "COMMAND_STATUS_SUCCEEDED" | "COMMAND_STATUS_FAILED" | "COMMAND_STATUS_TIMEOUT";
             /** Format: date-time */
             createdAt?: string;
             /** Format: date-time */
@@ -172,8 +175,11 @@ export interface components {
             deviceId?: string;
             productId?: string;
             displayName?: string;
-            /** Format: enum */
-            status?: number;
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            status?: "DEVICE_STATUS_UNSPECIFIED" | "DEVICE_STATUS_PENDING" | "DEVICE_STATUS_ACTIVE" | "DEVICE_STATUS_ONLINE" | "DEVICE_STATUS_OFFLINE" | "DEVICE_STATUS_DISABLED" | "DEVICE_STATUS_DECOMMISSIONED";
             /** Format: date-time */
             createdAt?: string;
             /** Format: date-time */
@@ -200,8 +206,11 @@ export interface components {
             startTime?: string;
             /** Format: date-time */
             endTime?: string;
-            /** Format: enum */
-            aggregation?: number;
+            /**
+             * Format: enum
+             * @enum {string}
+             */
+            aggregation?: "AGGREGATION_UNSPECIFIED" | "AGGREGATION_RAW" | "AGGREGATION_AVG" | "AGGREGATION_MAX" | "AGGREGATION_MIN" | "AGGREGATION_LAST";
             intervalMs?: string;
             /** Format: uint32 */
             qualityFilter?: number;

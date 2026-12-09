@@ -179,7 +179,15 @@ components:
                 params:
                     $ref: '#/components/schemas/iot.v1.CommandParams'
                 status:
-                    type: integer
+                    enum:
+                        - COMMAND_STATUS_UNSPECIFIED
+                        - COMMAND_STATUS_CREATED
+                        - COMMAND_STATUS_SENT
+                        - COMMAND_STATUS_ACKED
+                        - COMMAND_STATUS_SUCCEEDED
+                        - COMMAND_STATUS_FAILED
+                        - COMMAND_STATUS_TIMEOUT
+                    type: string
                     format: enum
                 createdAt:
                     type: string
@@ -258,7 +266,15 @@ components:
                 displayName:
                     type: string
                 status:
-                    type: integer
+                    enum:
+                        - DEVICE_STATUS_UNSPECIFIED
+                        - DEVICE_STATUS_PENDING
+                        - DEVICE_STATUS_ACTIVE
+                        - DEVICE_STATUS_ONLINE
+                        - DEVICE_STATUS_OFFLINE
+                        - DEVICE_STATUS_DISABLED
+                        - DEVICE_STATUS_DECOMMISSIONED
+                    type: string
                     format: enum
                 createdAt:
                     type: string
@@ -303,7 +319,14 @@ components:
                     type: string
                     format: date-time
                 aggregation:
-                    type: integer
+                    enum:
+                        - AGGREGATION_UNSPECIFIED
+                        - AGGREGATION_RAW
+                        - AGGREGATION_AVG
+                        - AGGREGATION_MAX
+                        - AGGREGATION_MIN
+                        - AGGREGATION_LAST
+                    type: string
                     format: enum
                 intervalMs:
                     type: string

@@ -20,3 +20,4 @@ plugins:
     opt:
       - fq_schema_naming=true
       - default_response=false
+      - enum_type=string

@@ -1,217 +1,220 @@
 # Kratos v3 + proto-first 契约链 POC 报告
 
 > 测试环境：MacBook Pro Apple Silicon (arm64)，Go 1.27.4，Kratos v3.0.0，buf 1.76.0。
-> 测试日期：2026-12-09。本 POC 验证的是**契约链可行性**，不含生产环境规模验证。
+> 测试日期：2026-12-09。本 POC 验证契约链可行性，不含生产规模验证。
 
 ## 0. 结论（TL;DR）
 
-**proto-first 路线成立，Kratos v3 可以作为主路线，但有两个必须接受的强制性集成决策和一个需要管理层知晓的 OpenAPI 质量缺陷。**
+**proto-first + Kratos v3 主路线成立，不触发 chi + oapi-codegen 降级预案。**
+
+成立前提：
+
+1. 所有 Kratos HTTP 服务必须统一引入 `shared/platform/httpkit`，覆盖 v3 默认 `application/json` codec；
+2. 对外错误契约必须使用平台 error encoder，不能暴露 Kratos 默认 `{code,reason,message,metadata}`；
+3. raw OpenAPI 不能原样作为严格类型源，必须后处理 oneof/错误 schema/security schema/SSE media type；
+4. enum 不需要后处理：`protoc-gen-openapi` 的 `enum_type=string` 已解决该问题。
 
 | 验证项 | 结论 | 说明 |
 |---|---|---|
-| 统一错误模型 | ✅ PASS | custom encoder 输出 `{code,reason,message,traceId,metadata}`，类型安全 helper 自动生成 |
-| middleware 链 | ✅ PASS | 认证/租户/审计/protovalidate 全部正常工作 |
-| protovalidate | ✅ PASS | 注解式校验在链中生效，400 正确返回 |
-| canonical JSON | ✅ PASS（有条件） | int64 字符串/enum 名称/bytes base64/optional 省略/oneof 往返全部正确——**但必须替换默认 codec** |
-| SSE 流式 | ✅ PASS | server-streaming 开箱映射 SSE，标准帧格式、有序、实时 |
-| protojson 性能 | ✅ PASS | 1,500 QPS 下编解码 CPU 开销可忽略（见 §6） |
-| OpenAPI 生成质量 | ⚠️ 重大缺陷 | enum 表示与 wire 格式矛盾、oneof 无判别联合（见 §5） |
-| TS 生成链 | ⚠️ 可用但继承缺陷 | openapi-typescript 正常生成，但类型与 wire 不一致 |
+| 统一错误模型 | PASS | 修正后输出 `{code,message,details,traceId}`；`code` 是业务错误码字符串 |
+| middleware 链 | PASS | 认证/租户/审计/protovalidate 可组合 |
+| canonical JSON | PASS（有条件） | 必须覆盖 Kratos v3 默认 JSON codec |
+| SSE 流式 | PASS（基础能力） | 帧格式、顺序、实时性正确；网关/重连/背压列入正式环境验证 |
+| protojson 性能 | PASS | 1,500 QPS 下编解码 CPU 开销可忽略 |
+| OpenAPI enum | PASS | `enum_type=string` 生成字符串 enum，TS 得到字符串联合类型 |
+| OpenAPI oneof/错误 schema/security/SSE | 缺陷确认 | 需要生成后处理或契约补偿，列入垂直切片第一项 |
+| TS client 链 | PASS（机制） | `openapi.yaml -> openapi-typescript -> openapi-fetch -> TanStack Query` 类型链与真实调用已跑通 |
 
-**路线决策建议**：proto-first + Kratos v3 **主路线成立**，不需要触发 OpenAPI-first 降级预案——但前提是把 §5 的 OpenAPI/enum 问题以"生成后处理修正"方式解决（成本低，已验证思路），或接受对外 OpenAPI 的用途降级为"参考文档"而非"严格类型源"。
-
-## 1. 关键架构发现：v3 codec 拆分陷阱（必须接受级）
-
-这是本 POC 最重要的发现，属于**不做就出错**的强制性集成工作：
-
-### 1.1 问题
+## 1. 关键架构发现：v3 codec 拆分陷阱
 
 Kratos v3 将 v2 的 protojson 行为拆分为两个 codec：
 
-- `encoding/json`：**标准库 encoding/json**，按 Go struct tag（snake_case）解析
-- `encoding/protojson`：protobuf canonical JSON
+- `encoding/json`：标准库 encoding/json，按 Go struct tag（snake_case）解析；
+- `encoding/protojson`：protobuf canonical JSON。
 
-HTTP 层 `CodecForRequest` 对 `Content-Type: application/json` 的回退 codec 是 **"json"（标准库）**。后果实证：
+HTTP 层 `Content-Type: application/json` 默认回退到标准库 `json`。后果实证：
 
-```
+```text
 客户端发送 {"productId":"p1","displayName":"桥墩采集站"}
-  → 标准库 json 按 snake_case tag 解析 → 字段静默丢弃为零值
-  → protovalidate 报 product_id required → 400
+  -> 标准库 json 按 snake_case tag 解析
+  -> camelCase 契约字段静默为零值
+  -> protovalidate 报 product_id required
 ```
 
-**camelCase 契约字段被静默吞掉**，没有任何报错。如果 API 没有 protovalidate 拦截，错误数据会静默进入业务层。
-
-### 1.2 修复（已验证）
-
-以 `json` 名字注册自定义 codec 覆盖默认实现（注册表为 map 覆盖语义）：
-
-```go
-// server/codec.go
-encoding.RegisterCodec(canonicalJSONCodec{})  // protojson 语义，EmitUnpopulated=false
-```
-
-两个必要定制：
-
-1. protojson 语义（camelCase、int64 字符串、enum 名称）
-2. `EmitUnpopulated: false`——**默认 protojson codec 是 true**，会把所有零值字段显式输出，违反平台"optional/默认值省略"的 canonical JSON 契约
-
-### 1.3 推论
-
-- 该 codec 必须作为**平台共享基础库**的一部分，所有服务统一引入，禁止各服务自行处理
-- SSE 流 codec 独立协商：实证 SSE 帧中 `qualityMask:0` 被显式输出（流 codec 默认值行为），而 REST 响应中省略。**契约一致性细节，需要在平台 codec 库中统一处理流式路径**，或接受该差异并写进契约文档
+修复方式已演进为平台基础库 `shared/platform/httpkit`：以 `json` 名字注册 protojson codec，使用 `EmitUnpopulated=false`、`UseProtoNames=false`。`iot-core` 已接线；`serverinfo` 测试现在显式使用同一 encoder/codec 路径，并断言 camelCase 输出。
 
 ## 2. 错误模型验证（PASS）
 
-实测输出：
+平台目标是：
 
 ```json
-// GET /openapi/v1/devices/nonexistent（无此设备）
-{"code":404,"reason":"DEVICE_NOT_FOUND","message":"device nonexistent not found"}
-
-// 无认证头
-{"code":401,"reason":"UNAUTHENTICATED","message":"missing x-api-key header"}
-
-// protovalidate 拦截
-{"code":400,"reason":"INVALID_ARGUMENT","message":"validation errors:..."}
+{"code":"DEVICE_NOT_FOUND","message":"device nonexistent not found","traceId":"trc-check-final"}
 ```
 
-机制验证：
+实测响应：
 
-- `errors.proto` 枚举值通过 `(errors.code)` 绑定 HTTP 状态码，`protoc-gen-go-errors/v3` 生成类型安全 helper（`ErrorDeviceNotFound(format, args...)` / `IsDeviceNotFound(err)`）
-- custom error encoder 可完全控制输出结构，`traceId` 从 header 提取注入——满足平台统一错误契约要求
-- gRPC/HTTP 双栈共享同一套错误枚举
+```text
+HTTP/1.1 404 Not Found
+Content-Type: application/json; charset=utf-8
+
+{"code":"DEVICE_NOT_FOUND","message":"device nonexistent not found","traceId":"trc-check-final"}
+```
+
+规则已经落实到 POC server 与 `shared/platform/httpkit`：
+
+- HTTP status 只用于响应状态行；
+- body `code` 是业务错误码字符串（当前由 Kratos reason 映射）；
+- Kratos metadata 映射为 `details`；
+- 请求带 `x-trace-id`/`x-request-id` 时继承，缺失时生成 `trc_` 前缀 ID；
+- 不再向外部暴露 `reason`/`metadata` 字段；
+- JSON 输出使用标准 `encoding/json` 序列化，不做手写拼接。
+
+`protoc-gen-go-errors/v3` 能生成类型安全 helper。POC 的 proto 是实验形态；生产错误码枚举需在垂直切片中按 buf lint 与平台错误码分层重新设计后进入 contracts/controlapi，不能原样照搬。
 
 ## 3. canonical JSON 验证（PASS，codec 修复后）
 
-实测 wire 形态（`POST /openapi/v1/telemetry/query` 响应）：
+实测 wire 形态：
 
 | 验证项 | wire 实际表现 | 结论 |
 |---|---|---|
-| int64 | `"channelCount":"16"` / `"intValue":"9223372036854775000"` | ✅ 字符串，正确 |
-| enum | `"status":"DEVICE_STATUS_PENDING"` | ✅ 名称字符串，正确 |
-| bytes | `"identityHash":"3q2+7w=="` | ✅ base64，正确 |
-| timestamp | `"createdAt":"2026-12-09T11:26:28.001281Z"` | ✅ RFC3339 |
-| optional 省略 | `activatedAt` 未设置时不出现在响应中 | ✅ 正确省略 |
-| oneof 请求 | `{"params":{"setSampleRate":{...}}}` 正确反序列化 | ✅ 往返一致 |
-| oneof 响应 | `"value":{"doubleValue":20.5}` | ✅ 单变体输出 |
-| duration | 请求中 `"timeout":"30s"` 正确解析 | ✅ |
-| uint32 | `"qualityMask":128` 为数字；零值省略 | ✅（uint32 不越 f64 精确范围） |
+| int64 | `"channelCount":"16"` / `"intValue":"9223372036854775000"` | PASS，字符串 |
+| enum | `"status":"DEVICE_STATUS_PENDING"` | PASS，名称字符串 |
+| bytes | `"identityHash":"3q2+7w=="` | PASS，base64 |
+| timestamp | `"createdAt":"2026-12-09T11:26:28.001281Z"` | PASS，RFC3339 |
+| optional 省略 | 未设置字段不出现 | PASS |
+| oneof 请求/响应 | `{"doubleValue":20.5}` 单变体往返 | PASS |
+| duration | `"timeout":"30s"` 可解析 | PASS |
+| uint32 | `"qualityMask":128` 为数字，零值省略 | PASS |
 
-## 4. SSE 流式验证（PASS）
+`shared/platform/httpkit` 现在有单元测试覆盖 camelCase、enum 名称、int64 字符串、bytes base64 与零值省略。
 
-`StreamTelemetry`（server-streaming）自动映射 SSE，实测：
+## 4. SSE 流式验证（基础能力 PASS）
 
-```
+server-streaming RPC 自动映射 SSE，帧格式为：
+
+```text
 event: message
-data: {"deviceId":"dev-live","channelId":"ch01","eventTime":"...","value":{"doubleValue":20},"qualityMask":0}
-
-event: message
-data: {...下一个点...}
+data: {"deviceId":"dev-live","channelId":"ch01",...}
 ```
 
-- 帧格式标准（`event:`/`data:` + 空行分隔），事件名默认为 `message`
-- 顺序性与实时性正确（生产节奏 200ms/点，到达时间戳间隔一致）
-- 生成代码提供类型化 `Send` 接口，业务代码干净
+顺序性与实时性正确，生成代码提供类型化 `Send` 接口。以下事项未在本机闭环，列入正式环境验证：
 
-**未在本机验证、列入正式环境清单**：断线重连（Last-Event-ID 语义需要应用层实现，框架不代管）、背压、大并发内存、经 APISIX/Ingress 转发的行为（空闲超时/缓冲配置是网关层课题）。
+- APISIX/Ingress 转发行为、空闲超时与缓冲配置；
+- 断线重连与 Last-Event-ID 语义；
+- 背压、大并发内存行为。
 
-## 5. OpenAPI 生成质量（重大缺陷，必须决策）
+第一根针切片不依赖 SSE，因此该风险不阻塞 I1；订阅分发/控制台实时推送前必须补验。
 
-gnostic `protoc-gen-openapi` v0.7.1 生成 OpenAPI 3.0.3，`fq_schema_naming` 避免名称冲突，全量覆盖所有接口。但逐项检查发现：
+## 5. OpenAPI 生成质量
 
-### 5.1 致命：enum 表示与 wire 格式矛盾
+### 5.1 enum：已由生成器选项解决
+
+初版 POC 未启用 `enum_type=string`，导致 enum 输出为 `type: integer, format: enum`，与 wire 字符串矛盾。复查发现 gnostic `protoc-gen-openapi` 原生支持：
+
+```yaml
+opt:
+  - enum_type=string
+```
+
+修正后输出：
 
 ```yaml
 status:
-    type: integer
-    format: enum        # ← 规范说整数
+    enum:
+        - DEVICE_STATUS_UNSPECIFIED
+        - DEVICE_STATUS_PENDING
+        - DEVICE_STATUS_ACTIVE
+    type: string
+    format: enum
 ```
 
-但服务端 wire 实际输出 `"status":"DEVICE_STATUS_PENDING"`（字符串名称）。**OpenAPI 规范与 wire 格式直接矛盾**。`format: enum` 不是标准 OpenAPI 值，且没有任何 enum 枚举值清单或字符串名称——下游所有工具（TS 生成器、文档渲染、Mock 服务、契约测试）都会拿到错误信息。
+openapi-typescript 生成：
 
-实测下游后果：openapi-typescript 生成 `status?: number`，前端若信任该类型写 `if (device.status === 2)` 将永远为 false，**且 TypeScript 编译器不报错**。这是静默 bug 温床。
-
-### 5.2 严重：oneof 无判别联合
-
-```yaml
-iot.v1.ChannelValue:
-    type: object
-    properties:
-        doubleValue: {type: number}
-        intValue: {type: string}
-        ...
+```ts
+status?: "DEVICE_STATUS_UNSPECIFIED" | "DEVICE_STATUS_PENDING" | ...
 ```
 
-所有变体平铺为同级可选属性，无 `oneOf`、无 discriminator。TS 类型成为"可选属性布袋"，类型系统无法表达"恰好一个变体"约束。运行时行为正确（protojson 只输出一个变体），但前端类型安全降级。
+因此 enum **不需要后处理修正器**。`iot-platform/controlapi/buf.gen.yaml` 已采用该选项。
 
-### 5.3 正确的部分
+### 5.2 oneof：仍需后处理
 
-int64→string、bytes→format bytes、timestamp→date-time、FieldMask 有 format 标注、分页/游标结构完整、全接口覆盖（6 个端点全部生成，含 SSE 端点）。
+raw OpenAPI 仍把 oneof 平铺为“可选属性布袋”，例如 `ChannelValue` 同时具有 `doubleValue/intValue/boolValue/...` 可选属性，TS 无法表达“恰好一个变体”。
 
-### 5.4 处置建议（决策点）
+修正目标需要精确表述：canonical protojson wire 中没有独立 discriminator 字段，因此不能伪造标准 OpenAPI discriminator。合理后处理是生成 spec-correct 的 `oneOf` 分支 schema（每个分支 required 对应变体字段），而不是改变 wire 格式。
 
-按成本排序的三个选项：
+### 5.3 其他 raw OpenAPI 缺口
 
-1. **生成后处理修正（推荐）**：openapi.yaml 是生成物，在其后加一个机械化后处理步骤（约 100 行 Go/Python）：枚举 schema 改写为 `type: string` + `enum: [名称列表]`（信息可从 proto 描述符提取），oneof 消息改写为 oneOf+discriminator。后处理输入输出都是结构化 YAML，确定性高，一次性投入后随 CI 自动运行
-2. **接受降级**：对外 OpenAPI 仅作参考文档，前端类型安全依靠 proto 直接生成 TS（如 buf 生态的 protoc-gen-es/connect-es）——但这等于前端链放弃 OpenAPI 路线，需另行验证
-3. **切换生成器**：评估 protoc-gen-openapi 替代品（如 buf 生态 openapi 插件），代价是重新验证全链路
+以下缺口已确认，列入垂直切片的 OpenAPI 后处理/契约补偿范围：
 
-**POC 建议选项 1**，因为它不推翻任何其他已验证成果，且工作量明确可控。
+- 错误响应 schema 缺失（当前 `default_response=false`，且 gnostic 默认错误也不是平台错误结构）；
+- security scheme 与认证 header 缺失；
+- SSE 端点仍写作 `application/json`，不是 `text/event-stream`。
 
-## 6. protojson 性能验证（PASS）
+int64、bytes、timestamp、FieldMask、分页/游标结构本身生成正确。
+
+## 6. TypeScript client 链验证（PASS）
+
+仓库内可复现 harness 位于 `poc/kratos/web`：
+
+- `openapi-typescript` 生成 `schema.d.ts`；
+- `openapi-fetch` 创建类型化 client；
+- `client.ts` 对运行中的 POC server 完成真实调用；
+- `queries.ts` 验证 TanStack Query `queryOptions` 可消费同一 client 类型链。
+
+实测 smoke 输出：
+
+```json
+{"ok":true,"deviceId":"dev-22823000","status":"DEVICE_STATUS_PENDING","channelCount":"16"}
+```
+
+同时验证了 404 错误 body：`code` 是 `"DEVICE_NOT_FOUND"` 字符串，且没有 `reason`/`metadata` 泄漏。
+
+## 7. protojson 性能验证（PASS）
 
 Apple Silicon 单核 benchmark（1M 次迭代）：
 
 | 操作 | 耗时 | 推算吞吐 |
 |---|---|---|
-| 单点 marshal | 1,297 ns/op | ~77 万次/秒/核 |
-| 单点 unmarshal | 1,625 ns/op | ~61 万次/秒/核 |
-| 100 点批量响应 marshal | 127.6 µs/op | ~7,800 次/秒/核 |
+| 单点 marshal | 1,297 ns/op | 约 77 万次/秒/核 |
+| 单点 unmarshal | 1,625 ns/op | 约 61 万次/秒/核 |
+| 100 点批量响应 marshal | 127.6 us/op | 约 7,800 次/秒/核 |
 
-平台 API 峰值设计容量 1,500 QPS 场景推演：即使每次响应都是 100 点批量，编解码 CPU 占用 = 1,500 × 127.6µs ≈ 0.19 核。**protojson 编解码开销对平台规模可忽略，不构成性能风险**。端到端实测查询接口 p50 延迟 1.12ms（含 HTTP 栈+假数据生成）。
+1,500 QPS、每次 100 点响应的推演 CPU 占用约 0.19 核。protojson 编解码不构成平台性能风险。
 
-## 7. middleware 链验证（PASS）
+## 8. middleware 链验证（PASS）
 
-链序：recovery → audit → auth → tenant → validate，全部正常工作：
+链序：recovery -> audit -> auth -> tenant -> validate。认证桩、租户上下文注入、protovalidate 注解校验均工作。限流中间件未实测，正式服务接入时单独验证。
 
-- 认证桩：无 `x-api-key` 返回 401 统一错误模型
-- 租户上下文：header 提取注入 context，业务可读
-- protovalidate：注解驱动校验，错误消息可读（`product_id: value is required`）
+## 9. 风险登记
 
-结论：Kratos v3 middleware 机制（`middleware.Middleware` 函数式链）与平台需求的认证/租户/审计/限流/校验五件套形状完全兼容，无架构障碍。限流中间件（`middleware/ratelimit`）框架自带，未实测。
-
-## 8. 未验证项与风险登记
-
-| 项 | 原因 | 处置 |
+| 项 | 状态 | 处置 |
 |---|---|---|
-| gRPC 双栈联调 | 时间有限，HTTP 为主验证 | proto-first 保证了 gRPC 生成，风险低；垂直切片时补验 |
-| SSE 断线重连/背压/内存 | 需要专门 harness | 列入正式环境验证清单 |
-| 经 APISIX/Ingress 的 SSE 行为 | 网关层课题 | 控制台开发前必须验证（网关空闲超时配置） |
-| OpenAPI 后处理修正器 | 已确定方案未实施 | 垂直切片契约先行阶段第一件事 |
-| client-streaming/bidi（WebSocket） | 平台一期无此需求 | 设备接入走 MQTT 不经过此链路，风险低 |
-| Kratos v3 生产案例较少 | 社区现状 | 已验证的核心机制都在生成代码层面（可掌控）；锁定版本并关注上游 |
+| gRPC 双栈联调 | 低风险未验 | 垂直切片补验 |
+| SSE 网关/重连/背压 | 未验 | 订阅分发或控制台实时功能前必须验证 |
+| OpenAPI oneof/错误 schema/security/SSE media type | 缺陷确认 | 垂直切片第一项实现后处理/补偿 |
+| POC proto lint | 非生产形态 | errors.proto 重新设计后进入正式 contracts，不照搬 POC |
+| Kratos v3 生产案例较少 | 社区风险 | 锁定版本；核心机制已通过生成代码和 HTTP 行为验证 |
 
-## 9. 对垂直切片的直接输入
-
-1. **平台基础库第一个组件**：canonical JSON codec（覆盖 v3 默认）+ 统一错误编码器——POC 代码可直接演进
-2. **契约先行第一件事**：proto workspace + buf CI（lint/breaking）+ OpenAPI 后处理修正器
-3. **errors.proto 平台错误码枚举**应在 contracts 模块统一定义，全服务共享
-4. SSE 可用于控制台实时推送，但**不要承诺**断线续传语义，直到正式验证完成
-
-## 附录 A. 版本清单
-
-Kratos v3.0.0 / buf 1.76.0 / protoc-gen-go v1.36.x / protoc-gen-openapi(gnostic) v0.7.1 / openapi-typescript 7.13.0 / protovalidate(go) v1.4.1
-
-## 附录 B. 复现
+## 10. 复现
 
 ```bash
 cd poc/kratos
 export PATH="$HOME/go/bin:$PATH"
-buf generate                        # 重新生成所有契约代码+openapi.yaml
+buf generate
+GOWORK=off go test ./...
 GOWORK=off go build -o /tmp/poc-kratos-server ./server/
-/tmp/poc-kratos-server &            # :8000
+/tmp/poc-kratos-server &
+
 curl -X POST localhost:8000/openapi/v1/devices \
   -H 'x-api-key: test' -H 'Content-Type: application/json' \
   -d '{"productId":"p1","displayName":"test"}'
-curl -N localhost:8000/openapi/v1/telemetry/stream -H 'x-api-key: test'  # SSE
+
+curl localhost:8000/openapi/v1/devices/nonexistent \
+  -H 'x-api-key: test' -H 'x-trace-id: trc-demo'
+
+cd web
+npm ci
+npm run generate
+npm run typecheck
+npm run smoke
 ```

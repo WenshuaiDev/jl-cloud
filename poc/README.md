@@ -8,7 +8,7 @@
 |---|---|---|
 | 时序库选型（ADR-08 前置） | [tsdb/RESULTS.md](tsdb/RESULTS.md) | TimescaleDB 主选定版：唯一存储层原生兜底首值不可变；压缩 19x 验证通过 |
 | MQTT Broker 选型 | [mqtt/RESULTS.md](mqtt/RESULTS.md) | EMQX/VerneMQ 功能均通过，决策变量为许可证与运维生态；20 万连接量级列入正式环境验证 |
-| Kratos v3 + proto-first 契约链 | [kratos/RESULTS.md](kratos/RESULTS.md) | 主路线成立：错误模型/middleware/canonical JSON/SSE/性能全部通过；v3 codec 陷阱必须修复；OpenAPI enum/oneof 生成缺陷需后处理修正 |
+| Kratos v3 + proto-first 契约链 | [kratos/RESULTS.md](kratos/RESULTS.md) | 主路线成立：统一错误模型/middleware/canonical JSON/SSE/性能/TS client 链通过；v3 codec 陷阱已由 httpkit 固化；enum 由生成器选项解决，oneof/错误 schema 等需后处理 |
 
 ## 决策动态
 

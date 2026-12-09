@@ -4,6 +4,9 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"os"
@@ -13,8 +16,8 @@ import (
 	"github.com/go-kratos/kratos/v3/errors"
 	"github.com/go-kratos/kratos/v3/middleware"
 	"github.com/go-kratos/kratos/v3/middleware/recovery"
-	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 	"github.com/go-kratos/kratos/v3/transport"
+	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 
 	v1 "poc-kratos/api/iot/v1"
 )
@@ -49,92 +52,51 @@ func main() {
 }
 
 // PlatformErrorEncoder 输出平台统一错误结构：
-// {"code":404,"reason":"DEVICE_NOT_FOUND","message":"...","traceId":"...","metadata":{...}}
-// 验证选型文档要求：custom error encoder 适配统一错误契约。
+// {"code":"DEVICE_NOT_FOUND","message":"...","details":{...},"traceId":"..."}
+// Kratos HTTP status 只决定响应状态行；body code 使用业务错误码。
 func PlatformErrorEncoder(w http.ResponseWriter, r *http.Request, err error) {
 	se := errors.FromError(err)
-	code := se.Code
-	if code == 0 {
-		code = 500
+	statusCode := se.Code
+	if statusCode == 0 {
+		statusCode = 500
 	}
 	traceID := r.Header.Get("x-trace-id")
 	if traceID == "" {
 		traceID = r.Header.Get("x-request-id")
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(int(code))
+	if traceID == "" {
+		traceID = newTraceID()
+	}
 	body := map[string]any{
-		"code":     code,
-		"reason":   se.Reason,
-		"message":  se.Message,
-		"traceId":  traceID,
-		"metadata": se.Metadata,
+		"code":    businessCode(se),
+		"message": se.Message,
+		"traceId": traceID,
 	}
-	writeJSON(w, body)
-}
-
-func writeJSON(w http.ResponseWriter, v map[string]any) {
-	out := []byte("{")
-	first := true
-	for k, val := range v {
-		if val == nil || val == "" {
-			continue
-		}
-		if !first {
-			out = append(out, ',')
-		}
-		first = false
-		b, _ := jsonMarshal(k)
-		out = append(out, b...)
-		out = append(out, ':')
-		b2, _ := jsonMarshal(val)
-		out = append(out, b2...)
+	if len(se.Metadata) > 0 {
+		body["details"] = se.Metadata
 	}
-	out = append(out, '}')
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(int(statusCode))
+	out, merr := json.Marshal(body)
+	if merr != nil {
+		out = []byte(`{"code":"INTERNAL_ERROR","message":"error encoding failure"}`)
+	}
 	_, _ = w.Write(out)
 }
 
-func jsonMarshal(v any) ([]byte, error) {
-	switch x := v.(type) {
-	case string:
-		return []byte(`"` + x + `"`), nil
-	case int32:
-		return []byte(itoa(int(x))), nil
-	case map[string]string:
-		if len(x) == 0 {
-			return []byte("null"), nil
-		}
+func businessCode(err *errors.Error) string {
+	if err.Reason != "" {
+		return err.Reason
 	}
-	return []byte(`"` + strings_v(v) + `"`), nil
+	return "INTERNAL_ERROR"
 }
 
-func itoa(i int) string {
-	if i == 0 {
-		return "0"
+func newTraceID() string {
+	var entropy [16]byte
+	if _, err := rand.Read(entropy[:]); err != nil {
+		return "trc_unavailable"
 	}
-	neg := i < 0
-	if neg {
-		i = -i
-	}
-	var b [12]byte
-	pos := len(b)
-	for i > 0 {
-		pos--
-		b[pos] = byte('0' + i%10)
-		i /= 10
-	}
-	if neg {
-		pos--
-		b[pos] = '-'
-	}
-	return string(b[pos:])
-}
-
-func strings_v(v any) string {
-	if s, ok := v.(string); ok {
-		return s
-	}
-	return ""
+	return "trc_" + hex.EncodeToString(entropy[:])
 }
 
 // AuditMiddleware 审计骨架：记录方法与路径。

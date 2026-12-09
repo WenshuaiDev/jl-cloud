@@ -11,6 +11,7 @@ import (
 	"time"
 
 	controlv1 "github.com/WenshuaiDev/jl-cloud/iot-platform/controlapi/gen/go/iot/control/v1"
+	"github.com/WenshuaiDev/jl-cloud/shared/platform/httpkit"
 	kratosgrpc "github.com/go-kratos/kratos/v3/transport/grpc"
 	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 	"google.golang.org/grpc"
@@ -44,7 +45,10 @@ func TestServiceInfoHTTPAndGRPC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	httpSrv := kratoshttp.NewServer(kratoshttp.Listener(httpLis))
+	httpSrv := kratoshttp.NewServer(
+		kratoshttp.Listener(httpLis),
+		kratoshttp.ErrorEncoder(httpkit.ErrorEncoder),
+	)
 	controlv1.RegisterServiceInfoServiceHTTPServer(httpSrv, svc)
 	startServer(t, httpSrv)
 
@@ -76,7 +80,7 @@ func TestServiceInfoHTTPAndGRPC(t *testing.T) {
 	if err := json.Unmarshal(body, &httpPayload); err != nil {
 		t.Fatalf("invalid HTTP JSON %q: %v", body, err)
 	}
-	if httpPayload["service_name"] != "iot-core" || httpPayload["service_version"] != "dev" {
+	if httpPayload["serviceName"] != "iot-core" || httpPayload["serviceVersion"] != "dev" {
 		t.Fatalf("unexpected HTTP payload %v", httpPayload)
 	}
 
