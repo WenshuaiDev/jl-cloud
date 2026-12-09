@@ -1,0 +1,59 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches:
+      - develop
+      - main
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: 1.27.x
+          cache: true
+      - name: Install tools
+        run: |
+          go install github.com/bufbuild/buf/cmd/buf@v1.75.0
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+      - name: Verify modules
+        run: make verify
+
+  proto:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: 1.27.x
+          cache: true
+      - name: Install buf
+        run: go install github.com/bufbuild/buf/cmd/buf@v1.75.0
+      - name: Verify protobuf contracts
+        env:
+          CI: true
+        run: make proto-verify
+
+  compose-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: 1.27.x
+          cache: true
+      - name: Validate compose file
+        run: docker compose -f deployments/dev/docker-compose.yaml config --quiet
+      - name: Start development dependencies
+        run: make dev-up
+      - name: Run compose smoke tests
+        run: make dev-smoke
+      - name: Stop development dependencies
+        if: always()
+        run: docker compose -f deployments/dev/docker-compose.yaml down

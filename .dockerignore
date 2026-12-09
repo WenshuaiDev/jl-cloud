@@ -1,0 +1,7 @@
+.git
+.idea
+bin
+dist
+tmp
+.env
+**/*.log

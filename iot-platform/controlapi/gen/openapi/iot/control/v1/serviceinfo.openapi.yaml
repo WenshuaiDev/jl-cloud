@@ -1,0 +1,41 @@
+# Generated with protoc-gen-openapi
+# https://github.com/google/gnostic/tree/master/cmd/protoc-gen-openapi
+
+openapi: 3.0.3
+info:
+    title: ServiceInfoService API
+    description: |-
+        ServiceInfoService exposes operational build and runtime identity. It is an
+         internal control-plane contract and must not be published through the OHS.
+    version: 0.0.1
+paths:
+    /internal/iot/v1/service-info:
+        get:
+            tags:
+                - ServiceInfoService
+            operationId: ServiceInfoService_GetServiceInfo
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/iot.control.v1.GetServiceInfoResponse'
+components:
+    schemas:
+        iot.control.v1.GetServiceInfoResponse:
+            type: object
+            properties:
+                serviceName:
+                    type: string
+                serviceVersion:
+                    type: string
+                gitCommit:
+                    type: string
+                goVersion:
+                    type: string
+                startedAt:
+                    type: string
+                    format: date-time
+tags:
+    - name: ServiceInfoService

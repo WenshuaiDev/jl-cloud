@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package iot.telemetry.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/WenshuaiDev/jl-cloud/iot-platform/contracts/gen/go/iot/telemetry/v1;telemetryv1";
+
+// DataType describes the physical value type carried by a CanonicalPoint.
+enum DataType {
+  DATA_TYPE_UNSPECIFIED = 0;
+  DATA_TYPE_NUMBER = 1;
+  DATA_TYPE_INTEGER = 2;
+  DATA_TYPE_BOOLEAN = 3;
+  DATA_TYPE_STRING = 4;
+  DATA_TYPE_BYTES = 5;
+}
+
+// CanonicalBatch is the binary hot-path transport unit. Point-level semantics
+// are preserved while batch-level metadata is transmitted only once.
+message CanonicalBatch {
+  string batch_id = 1;
+  string envelope_version = 2;
+  string tenant_id = 3;
+  string namespace = 4;
+  string product_key = 5;
+  string device_id = 6;
+  optional string gateway_id = 7;
+  string schema_version = 8;
+  string codec_version = 9;
+  google.protobuf.Timestamp ingest_time = 10;
+  string trace_id = 11;
+  optional string raw_payload_ref = 12;
+  map<string, string> attributes = 13;
+  repeated CanonicalPoint points = 14;
+}
+
+// CanonicalPoint is the point-level canonical telemetry model.
+message CanonicalPoint {
+  string message_id = 1;
+  string channel_key = 2;
+  google.protobuf.Timestamp event_time = 3;
+  DataType data_type = 4;
+  oneof value {
+    double double_value = 5;
+    int64 int_value = 6;
+    bool bool_value = 7;
+    string string_value = 8;
+    bytes bytes_value = 9;
+  }
+  optional string unit = 10;
+  optional uint64 sequence_no = 11;
+  uint64 quality_mask = 12;
+  map<string, string> attributes = 13;
+}

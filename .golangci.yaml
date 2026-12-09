@@ -1,0 +1,26 @@
+version: "2"
+run:
+  timeout: 5m
+linters:
+  enable:
+    - depguard
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+  settings:
+    depguard:
+      rules:
+        forbidden-hot-path-dependencies:
+          deny:
+            - pkg: gorm.io/gorm
+              desc: GORM is forbidden on the hot path; use pgx/sqlc
+            - pkg: github.com/minio/minio-go
+              desc: object storage access must use the shared S3-compatible factory
+issues:
+  exclude-rules:
+    - path: (.*/)?gen/go/.*\.go$
+      linters:
+        - staticcheck
+        - unused
