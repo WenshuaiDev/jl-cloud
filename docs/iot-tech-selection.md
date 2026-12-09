@@ -1,8 +1,9 @@
 # 物联网数据平台技术选型建议
 
-> 版本：v1.0（草案）
+> 版本：v1.1（草案）
 > 日期：2026-12-09
 > 状态：建议稿，待架构评审确认
+> 修订：v1.1 将后端服务框架与契约体系修订为 Kratos v3 + proto-first
 > 关联文档：[物联网数据平台总体设计方案](./iot-data-platform-design.md)
 
 ---
@@ -95,7 +96,7 @@ API 查询：       平均 300 QPS，峰值 1,500 QPS
 
 1. **团队主语言优先**：在保证架构能力的前提下，优先发挥 Go 团队效率；
 2. **存储与 IO 优先**：优化重点放在时序库、对象存储、Kafka、批量化与压缩，而不是过度优化计算语言；
-3. **契约先行**：外部 OpenAPI/AsyncAPI，内部 Protobuf，代码生成优先于手工维护 DTO；
+3. **契约先行**：proto 为唯一契约源，OpenAPI/AsyncAPI/TS client 为生成物，代码生成优先于手工维护 DTO；
 4. **不过度引入基础设施**：不默认引入 Flink、服务网格、复杂规则引擎等重型组件；
 5. **至少一次 + 幂等**：不依赖虚假的端到端 exactly-once；
 6. **私有化可交付**：避免强云厂商绑定，核心组件可自托管；
@@ -111,10 +112,13 @@ API 查询：       平均 300 QPS，峰值 1,500 QPS
 ```text
 前端：       React + TypeScript + Vite + Ant Design
 后端主语言： Go
+服务框架：   Kratos v3（控制面/OHS/订阅管理，不侵入数据热路径）
+契约体系：   proto-first，proto 为唯一契约源
+外部契约：   OpenAPI/AsyncAPI 为 proto 的生成发布物，JSON 编码
+前端生成：   proto → OpenAPI → TypeScript client
 Java：       不作为主语言，只允许局部例外
 流处理：     一期采用 Go 自研批量流式管线，不默认引入 Flink
-内部编码：   CanonicalBatch + Protobuf
-外部契约：   OpenAPI + AsyncAPI + JSON
+内部编码：   CanonicalBatch + Protobuf（二进制）
 消息主干：   Kafka
 元数据库：   PostgreSQL
 缓存：       Valkey
@@ -126,13 +130,14 @@ API 网关：   APISIX
 部署：       Kubernetes/K3s + Helm
 ```
 
-## 2.2 最重要的五个判断
+## 2.2 最重要的六个判断
 
 1. **后端主语言选 Go**：团队匹配、边缘适配强、内存占用低、部署简单，且当前负载并不要求 JVM；
 2. **Java 不做对半混合**：只允许用于 OPC UA 适配器或未来 Flink 任务等局部边界组件；
 3. **Flink 从默认必选降级为可选演进**：现有数据处理需求可由 Go 管线承担；
 4. **内部热路径必须批量化、二进制化**：不能逐点 JSON 上 Kafka，不能逐点访问 Redis/数据库；
-5. **时序库不能只看写入和压缩率**：必须验证 first-write-wins、冲突检测、per-point quality、乱序写入和许可证。
+5. **时序库不能只看写入和压缩率**：必须验证 first-write-wins、冲突检测、per-point quality、乱序写入和许可证；
+6. **Kratos + proto-first 是契约主路线**：proto 为唯一契约源，OpenAPI 是生成物而非手写源；前端 TypeScript 默认从 OpenAPI 生成，不押注实验性 proto-to-TypeScript 插件。
 
 ## 2.3 明确不建议
 
@@ -145,7 +150,10 @@ API 网关：   APISIX
 - 不建议让外部消费者直连内部 Kafka 或时序库；
 - 不建议用 Redis/Valkey 做持久消息队列或遥测主存储；
 - 不建议把 Prometheus 当业务遥测数据库；
-- 不建议把 ClickHouse 作为遥测主存储。
+- 不建议把 ClickHouse 作为遥测主存储；
+- 不建议手写 OpenAPI 与手写 proto 双源并行维护；
+- 不建议把实验性 protoc-gen-typescript-http 作为生产主链路；
+- 不建议把 Kratos 用于 Kafka 管线本体、TSDB writer 热路径或协议接入主循环。
 
 ---
 
@@ -161,7 +169,7 @@ Ant Design
 TanStack Query
 Zustand（默认）或 Redux Toolkit（复杂状态场景）
 ECharts
-OpenAPI 生成 TypeScript Client
+TypeScript Client 由 proto → OpenAPI 生成
 Vitest + Playwright
 ```
 
@@ -175,7 +183,7 @@ Vitest + Playwright
 | TanStack Query | 管理服务端状态、缓存、刷新、分页和异步状态，减少样板代码 |
 | Zustand | 本地 UI 状态轻量；如果跨模块状态复杂，可用 Redux Toolkit |
 | ECharts | 时序曲线、质量统计、通道状态、设备分布等图表能力成熟 |
-| OpenAPI TS Client | 与后端 contract-first 对齐，避免手写 DTO 漂移 |
+| OpenAPI TS Client | proto → OpenAPI → TS 生成链与后端 proto-first 对齐，避免手写 DTO 漂移 |
 
 ## 3.3 前端边界
 
@@ -275,10 +283,10 @@ Flink 任务：如果未来确实引入 Flink，Java/Scala 只用于该计算任
 |---|---|---|
 | 前端 | React + TypeScript + Vite + Ant Design | 管理控制台 |
 | 后端主语言 | Go | 接入、管线、OHS、控制面、边缘 |
-| API 契约 | OpenAPI 3.x + AsyncAPI | 外部契约 |
+| API 契约 | proto-first（Buf 管理）；OpenAPI/AsyncAPI 为生成发布物 | 单一契约源 |
 | 内部事件编码 | Protobuf + Buf | 热路径二进制编码 |
-| HTTP 框架 | chi / Gin / Echo | 框架不是关键，contract-first 是关键 |
-| 内部 RPC | gRPC / Connect-RPC | 少量强类型内部调用 |
+| 服务框架 | Kratos v3 | 控制面/OHS/订阅管理；不用于数据热路径 |
+| 内部 RPC | gRPC（Kratos 生成绑定） | HTTP/gRPC 双协议共用同一 proto |
 | MQTT Broker | EMQX 商业版优先；VerneMQ 备选 | 许可证是前置决策 |
 | TCP/UDP/私有协议 | Go 自研协议适配器 | 不在 Broker 内做业务解析 |
 | 消息流 | Kafka 4.x KRaft | 内部数据主干 |
@@ -330,22 +338,80 @@ iot-edge-service         边缘管理
 
 # 第 6 章 Go 工程栈建议
 
-## 6.1 HTTP 与 API
+## 6.1 服务框架：Kratos
 
 推荐：
 
 ```text
-OpenAPI YAML 作为契约源
-oapi-codegen 生成 server interface/types
-chi + strict server 作为默认实现方式
+Kratos v3 + proto-first
+同一 proto 生成 gRPC 绑定、HTTP transcoding 绑定与 OpenAPI
 ```
 
-说明：
+### 采用理由
 
-- 如果团队已经熟悉 Gin/Echo，可以继续使用；
-- 真正需要强制的是 **spec-first**，不是具体 HTTP 框架；
-- OpenAPI YAML 必须进入仓库并进行评审；
-- 不推荐使用注解/注释反推 OpenAPI 作为主要契约来源，容易漂移。
+- 与 Go 主语言和 Protobuf 契约体系天然一致；
+- 一套 service 实现同时暴露 HTTP JSON 与 gRPC；
+- HTTP 路由通过 `google.api.http` 注解声明，OpenAPI 从同一 proto 生成；
+- middleware 体系统一承载认证、校验、追踪、审计、限流等横切能力；
+- v3 支持流式 RPC：server-streaming 映射 SSE，client/bidirectional streaming 映射 WebSocket，与订阅服务匹配；
+- 官方 layout 的 server/service/biz/data 分层与平台架构方向一致；
+- MIT 许可证，商业化交付无许可证障碍。
+
+### 使用边界
+
+Kratos 定位为**服务传输与工程框架**，不是平台架构本身：
+
+```text
+适合：OHS、设备/产品/通道管理、命令、订阅管理、查询 API、内部 gRPC
+不适合：Kafka 管线本体、TSDB writer 热路径、TCP/UDP 协议接入主循环、
+        边缘采集、codec 高频解析内核
+```
+
+数据平面服务可以复用 Kratos 的 lifecycle/config/logging 等基础设施，但不要把数据热路径硬塞进 request/response 框架。
+
+约束：
+
+- `biz/domain` 不依赖 Kratos 类型；
+- `data/repository` 不依赖 Kratos 类型；
+- Kratos 只出现在 server/service/transport/middleware 层；
+- layout 是参考模板而非强制：数据访问仍使用 pgx/sqlc，不照搬模板中的 Ent 示例；
+- Wire 依赖注入可选，小服务可手写 constructor injection。
+
+### 错误模型适配
+
+Kratos 默认错误结构 `{code(HTTP status), reason, message, metadata}` 与平台统一错误契约 `{code(字符串业务码), message, details, traceId}` 不一致，必须通过 custom error encoder 适配：
+
+```text
+Kratos HTTP status → HTTP 状态码
+Kratos reason      → 平台业务错误码
+metadata           → details
+trace middleware   → traceId
+```
+
+错误码枚举定义在 proto（`error_reason.proto`）中，通过 protoc-gen-go-errors 生成类型安全 helper。该适配是 POC 首要验证项。
+
+### 校验
+
+推荐 protovalidate（反射校验，无需额外代码生成）：
+
+```text
+proto/protovalidate：结构校验——必填、长度、范围、格式
+biz 层：跨字段规则、状态机、权限、租户约束、业务一致性
+```
+
+### 版本风险
+
+Kratos v3 是 2026 年发布的新大版本，streaming、buf v2 工具链等能力较新，生产验证时间有限：
+
+- 不回头选 v2，但 v3 采用前必须完成骨架 POC；
+- 锁定版本，升级跟随回归测试；
+- 保持分层边界，使框架替换成本可控。
+
+### 中间件划分
+
+Kratos middleware 适合：recovery、logging、tracing、metrics、validation、authn、租户上下文解析、request id/trace id、粗粒度限流。
+
+以下内容不要只放中间件：租户资源归属判断、namespace scope、设备/通道级权限、命令状态机、幂等语义、配额扣减——这些在 biz/service 层显式实现。
 
 ## 6.2 PostgreSQL 访问
 
@@ -446,20 +512,50 @@ Prometheus client_golang
 
 # 第 7 章 数据契约与序列化选型
 
-## 7.1 外部契约与内部编码分离
+## 7.1 proto-first：proto 为唯一契约源
+
+平台采用 proto-first 契约体系：
 
 ```text
-外部契约：JSON + OpenAPI/AsyncAPI
-内部热路径：Protobuf + CanonicalBatch
-插件输入输出：Protobuf
-对象存储元数据：JSON/Protobuf 均可，以索引与演进便利性为准
+proto 是契约源（source of truth）
+OpenAPI 是从 proto 生成的对外发布物
+TypeScript client 是从 OpenAPI 生成的前端消费物
+AsyncAPI/事件文档是事件契约的治理层
+```
+
+禁止：
+
+```text
+手写 OpenAPI + 手写 proto 双源并行维护
+```
+
+双源几乎必然漂移。如果未来放弃 Kratos/proto-first，回退方案是 OpenAPI YAML 为唯一源 + oapi-codegen，同样必须单一来源。
+
+物理编码原则：
+
+- 文档中的 JSON 信封是**逻辑契约表达**，不是必须直接作为 Kafka 热路径编码；
+- 浏览器与外部 HTTP 消费者使用 protobuf canonical JSON；
+- 内部热路径使用二进制 Protobuf；
+- 外部订阅可使用 JSON，也可为高频消费者提供 Protobuf/CBOR 等高效编码；
+- 契约字段语义保持一致，物理编码可以不同。
+
+### 内外契约分离
+
+即使都是 proto，内部模型也不能直接暴露给外部消费者：
+
+```text
+api/openapi/v1/    对外 OHS 契约（google.api.http 注解）
+api/internal/      内部服务契约
+api/telemetry/v1/  CanonicalBatch 数据契约
+api/events/v1/     平台事件契约
 ```
 
 原则：
 
-- 文档中的 JSON 信封是**逻辑契约表达**，不是必须直接作为 Kafka 热路径编码；
-- 外部订阅可使用 JSON，也可为高频消费者提供 Protobuf/CBOR 等高效编码；
-- 契约字段语义保持一致，物理编码可以不同。
+- `openapi/v1` 只包含愿意长期对外承诺的字段与语义；
+- `internal/*` 可含实现细节，但不得被外部契约引用；
+- telemetry/events 是数据契约，不自动等于 OpenAPI DTO；
+- `partitionKey`、`storageShard`、`retryCount` 等实现细节不得出现在 `openapi/v1`。
 
 ## 7.2 为什么内部热路径必须批量化
 
@@ -544,6 +640,130 @@ qualityDetailRef 可选
 - 外部 API 将 mask 翻译为字符串数组；
 - 异常详情进入质量事件或详情表；
 - 聚合结果传播 validRatio/pointCount。
+
+## 7.5 生成链与 CI 治理
+
+目标生成链：
+
+```text
+proto
+ ├─ protoc-gen-go              → Go message types
+ ├─ protoc-gen-go-grpc         → Go gRPC server/client
+ ├─ protoc-gen-go-http         → Kratos HTTP server/client
+ ├─ protoc-gen-go-errors       → Go error helpers
+ ├─ protoc-gen-openapi         → openapi.yaml
+ └─ openapi ts generator       → 前端 TypeScript client
+```
+
+CI 必须执行：
+
+```text
+buf format --diff --exit-code
+buf lint
+buf breaking
+buf generate + 生成物无 diff 检查
+openapi.yaml lint（Spectral/Vacuum）
+契约测试
+```
+
+注意：`buf breaking` 只能检查 proto 兼容性，不能覆盖 HTTP path/method 语义兼容。HTTP 路径、方法、错误结构、分页语义需要 OpenAPI diff 与契约测试兜底。
+
+HTTP 层版本规则：
+
+- 对外包路径 `iot.openapi.v1`，HTTP 路径前缀 `/openapi/v1`；
+- HTTP 路径一旦发布不得变更，破坏性变更开新包版本；
+- 生成的 `openapi.yaml` 入库并随版本发布，但**不要手工修改**，只能通过修改 proto 重新生成。
+
+## 7.6 Protobuf canonical JSON 的前端语义
+
+浏览器消费的是 protobuf canonical JSON，必须提前约定：
+
+| proto 类型 | JSON 表现 | 约定 |
+|---|---|---|
+| int64/uint64 | 字符串 | 避免 JS 精度问题；前端按 string 处理 |
+| bytes | base64 字符串 | 大对象不得内联，走对象存储 |
+| Timestamp | RFC3339 字符串 | 与现有契约一致 |
+| enum | 枚举名字符串 | 前端必须容忍未知枚举值 |
+| 默认标量值 | 可能省略 | 区分"未设置"与"零值"时使用 optional/包装类型 |
+| map | object | 不依赖顺序 |
+
+公共 API 设计约束：
+
+- ID 一律 string；
+- 时间一律 `google.protobuf.Timestamp`；
+- 慎用 `oneof`（OpenAPI 生成表达不完整）；
+- 复杂过滤查询用 POST body，不在 query string 中嵌套深层结构；
+- PATCH 使用 `google.protobuf.FieldMask`；
+- 文件上传/下载走对象存储签名 URL，不用 multipart 过 proto。
+
+## 7.7 前端 TypeScript 生成路径
+
+推荐主路径：
+
+```text
+proto → openapi.yaml → TypeScript client
+```
+
+工具选择：
+
+```text
+openapi-typescript + openapi-fetch    轻量类型安全
+Orval + TanStack Query                需要生成 query hooks 时
+```
+
+理由：
+
+- OpenAPI 本来就是必须发布的对外契约；
+- TypeScript 工具链成熟；
+- 第三方消费者与前端共享同一份 OpenAPI。
+
+`go-kratos/protoc-gen-typescript-http` 可一步从 proto 生成 TS client，但目前是实验性项目、采用度低：
+
+```text
+可以 POC，不作为生产主链路
+```
+
+Connect-RPC 不做默认选择：其浏览器 RPC 体验更好，但平台需要面向异构外部消费者的 REST/OpenAPI 契约，Kratos 的 google.api.http + OpenAPI 路线更匹配。
+
+## 7.8 流式接口
+
+Kratos v3 HTTP streaming 映射：
+
+| Protobuf RPC | HTTP 传输 |
+|---|---|
+| unary | 普通 HTTP |
+| server streaming | SSE |
+| client streaming | WebSocket |
+| bidirectional streaming | WebSocket |
+
+适用规划：
+
+```text
+stream TelemetryPoints       → server streaming / SSE
+stream PlatformEvents        → server streaming / SSE
+交互式命令通道               → 可选 WebSocket
+补数/大批量拉取              → 普通 unary 游标拉取（不用流）
+```
+
+必须 POC 验证：
+
+- APISIX/Ingress 对 SSE/WebSocket 的转发与超时配置；
+- 长连接数、断线重连、慢消费者背压、内存占用；
+- cursor 断点恢复与订阅分发语义的结合；
+- 该能力在 v3 中较新，需验证生产稳定性。
+
+## 7.9 proto-first 不适配的场景
+
+以下场景不强行 proto 化：
+
+```text
+设备原始协议报文      二进制/私有协议，由 codec 转换
+文件/波形本体         对象存储 + 签名 URL，proto 只描述元数据
+webhook 出站投递      proto 可定义消息 schema，投递语义由 AsyncAPI/订阅契约治理
+外部事件订阅文档      需要 AsyncAPI 或等价治理层，proto 文件本身不是面向外部消费者的事件治理格式
+```
+
+OpenAPI 生成不是无损转换，`oneof`/复杂 query/多态请求体等场景表达受限——公共契约设计时主动规避，而不是事后修补生成物。
 
 ---
 
@@ -1046,14 +1266,22 @@ OHS 服务负责租户、命名空间、资源、订阅范围、配额、审计�
 推荐：
 
 ```text
-Go + OpenAPI spec-first
+Go + Kratos v3 + proto-first
 ```
 
 原因：
 
 - 查询/订阅服务并发高，Go 内存效率好；
-- 契约生成和类型安全可以保障边界稳定；
-- 与后端主语言一致，降低维护成本。
+- proto 生成 HTTP/gRPC 双协议绑定，类型安全保障边界稳定；
+- server-streaming 原生映射 SSE，与订阅分发匹配；
+- middleware 统一承载认证、审计、配额、追踪；
+- 与后端主语言和服务框架一致，降低维护成本。
+
+约束：
+
+- OHS 契约独立维护在 `openapi/v1` proto 包，不直接复用内部 telemetry/internal 契约；
+- 细粒度授权、配额扣减、幂等判断在 biz 层显式实现，不只依赖网关或中间件；
+- 文件/波形本体走签名 URL，OHS 只处理元数据。
 
 ## 12.3 用户认证
 
@@ -1258,7 +1486,7 @@ Kubernetes/K3s + Helm
 ```text
 React + TypeScript + Vite + Ant Design
 Go backend
-chi/Gin/Echo + OpenAPI spec-first
+Kratos v3 + proto-first 契约链
 PostgreSQL + pgx/sqlc
 Kafka + franz-go
 EMQX/VerneMQ 其中之一
@@ -1417,6 +1645,35 @@ first-write-wins 是否可实现
 - 缺口打开/关闭状态正确性；
 - PostgreSQL/Valkey 在质量状态存储下的负载。
 
+## 18.6 Kratos 与 proto-first 契约链 POC
+
+目标：验证 Kratos v3 + proto-first 全链路可行性。
+
+端到端骨架接口：
+
+```text
+POST /openapi/v1/devices
+GET  /openapi/v1/devices/{deviceId}
+POST /openapi/v1/telemetry/query
+POST /openapi/v1/commands
+POST /openapi/v1/subscriptions
+stream TelemetryPoints（SSE）
+```
+
+必须验证：
+
+```text
+错误模型：custom error encoder 输出平台统一错误结构（code/message/details/traceId）
+OpenAPI 生成质量：oneof/optional/enum/分页/FieldMask/错误 schema
+前端生成链：proto → openapi.yaml → TS client → React/TanStack Query 可用性
+canonical JSON：int64 字符串、optional/default 省略、enum、bytes
+流式订阅：SSE 经 APISIX/Ingress 转发、断线重连、背压、内存
+middleware：认证、租户上下文、审计、限流、protovalidate
+性能：1,500 QPS 峰值下 protojson 编解码开销可接受
+```
+
+降级预案：若 OpenAPI 生成质量或流式能力不满足要求，回退 OpenAPI-first（chi + oapi-codegen），proto 仅用于内部编码——两条路线都必须保持单一契约源，不允许双源并行。
+
 ---
 
 # 第 19 章 架构决策记录建议
@@ -1431,12 +1688,15 @@ first-write-wins 是否可实现
 | ADR-04 | 内部热路径使用 CanonicalBatch + Protobuf | 建议接受 |
 | ADR-05 | quality 在热路径使用 bitmask，不使用字符串数组 | 建议接受 |
 | ADR-06 | codec 插件不使用 Go native plugin，采用内置 + WASM/进程沙箱两级体系 | 建议接受 |
-| ADR-07 | 外部 API 使用 OpenAPI/AsyncAPI contract-first，内部使用 Protobuf schema-first | 建议接受 |
+| ADR-07 | proto 为唯一契约源，OpenAPI/AsyncAPI/TS client 为生成物，禁止手写双源 | 建议接受 |
 | ADR-08 | 时序库定版必须以 first-write-wins/conflict detection POC 为前置条件 | 必须接受 |
 | ADR-09 | 外部消费者不得直连内部 Kafka/时序库，必须经 OHS | 必须接受 |
 | ADR-10 | 许可证与商业授权是技术选型前置门槛 | 必须接受 |
 | ADR-11 | 原始报文必须归档并支持重解析 | 必须接受 |
 | ADR-12 | 平台默认不追求端到端 exactly-once，采用至少一次 + 幂等 | 必须接受 |
+| ADR-13 | 服务框架采用 Kratos v3，限于控制面/OHS/订阅管理，不侵入数据热路径 | 建议接受 |
+| ADR-14 | 前端 TypeScript client 从生成的 OpenAPI 生成，不以实验性 proto-to-TS 插件为生产主链路 | 建议接受 |
+| ADR-15 | 外部错误契约通过 custom error encoder 适配，不直接暴露 Kratos 默认错误结构 | 建议接受 |
 
 ---
 
@@ -1477,6 +1737,12 @@ first-write-wins 是否可实现
 - [IoTDB Write Data / duplicate timestamp overwrite](https://iotdb.apache.org/UserGuide/latest/Basic-Concept/Write-Data_apache.html)
 - [MinIO AGPLv3 Compliance](https://github.com/minio/minio/blob/master/COMPLIANCE.md)
 - [Valkey](https://valkey.io/)
+- [Kratos 官方文档](https://go-kratos.dev/docs/getting-started/start/)
+- [Kratos API Definition and Generation](https://go-kratos.dev/docs/component/api/)
+- [Kratos HTTP Streaming（SSE/WebSocket）](https://go-kratos.dev/docs/component/transport/http-streaming/)
+- [Kratos Errors](https://go-kratos.dev/docs/component/errors/)
+- [Kratos Project Layout](https://go-kratos.dev/docs/intro/layout/)
+- [protoc-gen-typescript-http（实验性）](https://github.com/go-kratos/protoc-gen-typescript-http)
 
 ## 内部文档
 
