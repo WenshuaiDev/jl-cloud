@@ -1,0 +1,87 @@
+syntax = "proto3";
+package iot.v1;
+
+option go_package = "poc-kratos/api/iot/v1;v1";
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/field_mask.proto";
+import "buf/validate/validate.proto";
+import "iot/v1/common.proto";
+
+// 设备状态枚举：验证 enum 在 canonical JSON / OpenAPI 的生成质量
+enum DeviceStatus {
+  DEVICE_STATUS_UNSPECIFIED = 0;
+  DEVICE_STATUS_PENDING = 1;
+  DEVICE_STATUS_ACTIVE = 2;
+  DEVICE_STATUS_ONLINE = 3;
+  DEVICE_STATUS_OFFLINE = 4;
+  DEVICE_STATUS_DISABLED = 5;
+  DEVICE_STATUS_DECOMMISSIONED = 6;
+}
+
+message Device {
+  string device_id = 1;
+  string product_id = 2;
+  string display_name = 3;
+  DeviceStatus status = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp activated_at = 6;  // optional 语义验证：未激活时省略
+  map<string, string> attributes = 7;
+  int64 channel_count = 8;   // 验证 int64 → canonical JSON 字符串
+  bytes identity_hash = 9;   // 验证 bytes → base64
+}
+
+message CreateDeviceRequest {
+  string product_id = 1 [(buf.validate.field).required = true, (buf.validate.field).string.min_len = 1];
+  string display_name = 2 [(buf.validate.field).string = {min_len: 1, max_len: 128}];
+  map<string, string> attributes = 3;
+  // optional 标量：验证生成质量（Kratos/OpenAPI/TS 三层）
+  optional string external_id = 4;
+}
+
+message CreateDeviceResponse {
+  Device device = 1;
+}
+
+message GetDeviceRequest {
+  string device_id = 1 [(buf.validate.field).required = true];
+}
+
+message GetDeviceResponse {
+  Device device = 1;
+}
+
+// FieldMask 更新：验证 update_mask 生成质量
+message UpdateDeviceRequest {
+  string device_id = 1 [(buf.validate.field).required = true];
+  Device device = 2;
+  google.protobuf.FieldMask update_mask = 3;
+}
+
+message UpdateDeviceResponse {
+  Device device = 1;
+}
+
+service DeviceService {
+  // 创建设备
+  rpc CreateDevice(CreateDeviceRequest) returns (CreateDeviceResponse) {
+    option (google.api.http) = {
+      post: "/openapi/v1/devices"
+      body: "*"
+    };
+  }
+  // 查询单个设备
+  rpc GetDevice(GetDeviceRequest) returns (GetDeviceResponse) {
+    option (google.api.http) = {
+      get: "/openapi/v1/devices/{device_id}"
+    };
+  }
+  // FieldMask 部分更新
+  rpc UpdateDevice(UpdateDeviceRequest) returns (UpdateDeviceResponse) {
+    option (google.api.http) = {
+      patch: "/openapi/v1/devices/{device_id}"
+      body: "*"
+    };
+  }
+}

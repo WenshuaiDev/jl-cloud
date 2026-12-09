@@ -1,0 +1,53 @@
+syntax = "proto3";
+package iot.v1;
+
+option go_package = "poc-kratos/api/iot/v1;v1";
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+
+// 订阅目标：oneof 第二验证点
+message SubscriptionTarget {
+  oneof target {
+    WebhookTarget webhook = 1;
+    StreamTarget stream = 2;
+  }
+}
+
+message WebhookTarget {
+  string url = 1;
+  map<string, string> headers = 2;
+  string secret_ref = 3;
+}
+
+message StreamTarget {
+  bool use_cursor_pull = 1;
+}
+
+message Subscription {
+  string subscription_id = 1;
+  string name = 2;
+  repeated string device_filter = 3;
+  SubscriptionTarget target = 4;
+  google.protobuf.Timestamp created_at = 5;
+}
+
+message CreateSubscriptionRequest {
+  string name = 1;
+  repeated string device_filter = 2;
+  SubscriptionTarget target = 3;
+}
+
+message CreateSubscriptionResponse {
+  Subscription subscription = 1;
+}
+
+service SubscriptionService {
+  // 创建订阅
+  rpc CreateSubscription(CreateSubscriptionRequest) returns (CreateSubscriptionResponse) {
+    option (google.api.http) = {
+      post: "/openapi/v1/subscriptions"
+      body: "*"
+    };
+  }
+}

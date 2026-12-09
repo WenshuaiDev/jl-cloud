@@ -1,0 +1,29 @@
+syntax = "proto3";
+package iot.v1;
+
+option go_package = "poc-kratos/api/iot/v1;v1";
+
+import "errors/errors.proto";
+
+// 平台错误码枚举：protoc-gen-go-errors 生成类型安全 helper
+// HTTP 状态码通过 (errors.code) 绑定
+enum ErrorReason {
+  option (errors.default_code) = 500;
+
+  // 设备不存在
+  DEVICE_NOT_FOUND = 0 [(errors.code) = 404];
+  // 产品不存在
+  PRODUCT_NOT_FOUND = 1 [(errors.code) = 404];
+  // 设备状态不允许该操作
+  DEVICE_STATUS_CONFLICT = 2 [(errors.code) = 409];
+  // 参数校验失败
+  INVALID_ARGUMENT = 3 [(errors.code) = 400];
+  // 认证失败
+  UNAUTHENTICATED = 4 [(errors.code) = 401];
+  // 越权（跨租户）
+  PERMISSION_DENIED = 5 [(errors.code) = 403];
+  // 配额超限
+  QUOTA_EXCEEDED = 6 [(errors.code) = 429];
+  // 下游命令超时
+  COMMAND_TIMEOUT = 7 [(errors.code) = 504];
+}
