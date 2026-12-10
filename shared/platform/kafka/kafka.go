@@ -8,7 +8,7 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 
-type Config struct {
+type Options struct {
 	Brokers           []string
 	ClientID          string
 	ProducerBatchMax  int32
@@ -17,25 +17,25 @@ type Config struct {
 	ConsumePartitions map[string]map[int32]kgo.Offset
 }
 
-func NewClient(cfg Config, opts ...kgo.Opt) (*kgo.Client, error) {
-	if len(cfg.Brokers) == 0 {
+func NewClient(options Options, opts ...kgo.Opt) (*kgo.Client, error) {
+	if len(options.Brokers) == 0 {
 		return nil, fmt.Errorf("at least one Kafka broker is required")
 	}
 	base := []kgo.Opt{
-		kgo.SeedBrokers(cfg.Brokers...),
-		kgo.ClientID(cfg.ClientID),
+		kgo.SeedBrokers(options.Brokers...),
+		kgo.ClientID(options.ClientID),
 	}
-	if cfg.ProducerBatchMax > 0 {
-		base = append(base, kgo.ProducerBatchMaxBytes(cfg.ProducerBatchMax))
+	if options.ProducerBatchMax > 0 {
+		base = append(base, kgo.ProducerBatchMaxBytes(options.ProducerBatchMax))
 	}
-	if cfg.ProducerLinger > 0 {
-		base = append(base, kgo.ProducerLinger(cfg.ProducerLinger))
+	if options.ProducerLinger > 0 {
+		base = append(base, kgo.ProducerLinger(options.ProducerLinger))
 	}
-	if cfg.ConsumerGroup != "" {
-		base = append(base, kgo.ConsumerGroup(cfg.ConsumerGroup))
+	if options.ConsumerGroup != "" {
+		base = append(base, kgo.ConsumerGroup(options.ConsumerGroup))
 	}
-	if len(cfg.ConsumePartitions) > 0 {
-		base = append(base, kgo.ConsumePartitions(cfg.ConsumePartitions))
+	if len(options.ConsumePartitions) > 0 {
+		base = append(base, kgo.ConsumePartitions(options.ConsumePartitions))
 	}
 	base = append(base, opts...)
 	client, err := kgo.NewClient(base...)

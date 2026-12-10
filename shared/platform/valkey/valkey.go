@@ -9,7 +9,7 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-type Config struct {
+type Options struct {
 	Addr         string
 	Username     string
 	Password     string
@@ -20,19 +20,19 @@ type Config struct {
 	PoolSize     int
 }
 
-func NewClient(ctx context.Context, cfg Config) (*redis.Client, error) {
-	if cfg.Addr == "" {
+func NewClient(ctx context.Context, options Options) (*redis.Client, error) {
+	if options.Addr == "" {
 		return nil, fmt.Errorf("valkey address is required")
 	}
 	client := redis.NewClient(&redis.Options{
-		Addr:         cfg.Addr,
-		Username:     cfg.Username,
-		Password:     cfg.Password,
-		DB:           cfg.DB,
-		DialTimeout:  cfg.DialTimeout,
-		ReadTimeout:  cfg.ReadTimeout,
-		WriteTimeout: cfg.WriteTimeout,
-		PoolSize:     cfg.PoolSize,
+		Addr:         options.Addr,
+		Username:     options.Username,
+		Password:     options.Password,
+		DB:           options.DB,
+		DialTimeout:  options.DialTimeout,
+		ReadTimeout:  options.ReadTimeout,
+		WriteTimeout: options.WriteTimeout,
+		PoolSize:     options.PoolSize,
 	})
 	if err := client.Ping(ctx).Err(); err != nil {
 		_ = client.Close()

@@ -1,6 +1,3 @@
-service:
-  name: iot-data
-  version: dev
 logging:
   level: info
   format: json

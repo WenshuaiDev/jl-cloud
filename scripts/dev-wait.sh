@@ -46,7 +46,7 @@ wait_one_shot() {
   return 1
 }
 
-for container in jl-cloud-dev-kafka jl-cloud-dev-postgres jl-cloud-dev-emqx jl-cloud-dev-valkey jl-cloud-dev-seaweedfs; do
+for container in jl-cloud-dev-kafka jl-cloud-dev-postgres jl-cloud-dev-timescaledb jl-cloud-dev-emqx jl-cloud-dev-valkey jl-cloud-dev-seaweedfs; do
   wait_service "$container"
 done
 for container in jl-cloud-dev-kafka-init jl-cloud-dev-seaweedfs-init; do

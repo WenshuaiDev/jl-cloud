@@ -39,7 +39,7 @@ func eventually(t *testing.T, name string, fn func(context.Context) error) {
 }
 
 func TestKafkaSmoke(t *testing.T) {
-	client, err := kafka.NewClient(kafka.Config{Brokers: []string{"127.0.0.1:19092"}, ClientID: "integration-smoke"})
+	client, err := kafka.NewClient(kafka.Options{Brokers: []string{"127.0.0.1:19092"}, ClientID: "integration-smoke"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestKafkaSmoke(t *testing.T) {
 
 func TestPostgreSQLSmoke(t *testing.T) {
 	eventually(t, "postgres", func(ctx context.Context) error {
-		pool, err := postgres.NewPool(ctx, postgres.Config{
+		pool, err := postgres.NewPool(ctx, postgres.Options{
 			DSN:            "postgres://iot:iot-dev-password@127.0.0.1:15432/iot?sslmode=disable",
 			ConnectTimeout: time.Second,
 		})
@@ -74,6 +74,45 @@ func TestPostgreSQLSmoke(t *testing.T) {
 			return err
 		}
 		defer pool.Close()
+		var serverVersionNum int
+		if err := pool.QueryRow(ctx, "select current_setting('server_version_num')::int").Scan(&serverVersionNum); err != nil {
+			return err
+		}
+		if serverVersionNum < 180000 || serverVersionNum >= 190000 {
+			return fmt.Errorf("business metadata postgres major version %d, want 18.x", serverVersionNum)
+		}
+		var timescaleAvailable bool
+		if err := pool.QueryRow(ctx, "select exists(select 1 from pg_available_extensions where name = 'timescaledb')").Scan(&timescaleAvailable); err != nil {
+			return err
+		}
+		if timescaleAvailable {
+			return fmt.Errorf("business metadata postgres must not be timescale-enabled")
+		}
+		if _, err := pool.Exec(ctx, "create table if not exists smoke_metadata (id bigint primary key, name text not null)"); err != nil {
+			return err
+		}
+		_, err = pool.Exec(ctx, "drop table smoke_metadata")
+		return err
+	})
+}
+
+func TestTimescaleDBSmoke(t *testing.T) {
+	eventually(t, "timescaledb", func(ctx context.Context) error {
+		pool, err := postgres.NewPool(ctx, postgres.Options{
+			DSN:            "postgres://iot_ts:iot-ts-dev-password@127.0.0.1:15433/iot_ts?sslmode=disable",
+			ConnectTimeout: time.Second,
+		})
+		if err != nil {
+			return err
+		}
+		defer pool.Close()
+		var serverVersionNum int
+		if err := pool.QueryRow(ctx, "select current_setting('server_version_num')::int").Scan(&serverVersionNum); err != nil {
+			return err
+		}
+		if serverVersionNum < 180000 || serverVersionNum >= 190000 {
+			return fmt.Errorf("timescaledb postgres major version %d, want 18.x", serverVersionNum)
+		}
 		var version string
 		if err := pool.QueryRow(ctx, "select extversion from pg_extension where extname = 'timescaledb'").Scan(&version); err != nil {
 			return err
@@ -135,7 +174,7 @@ func TestMQTTSmoke(t *testing.T) {
 
 func TestValkeySmoke(t *testing.T) {
 	eventually(t, "valkey", func(ctx context.Context) error {
-		client, err := valkey.NewClient(ctx, valkey.Config{Addr: "127.0.0.1:16379", DialTimeout: time.Second})
+		client, err := valkey.NewClient(ctx, valkey.Options{Addr: "127.0.0.1:16379", DialTimeout: time.Second})
 		if err != nil {
 			return err
 		}
@@ -146,7 +185,7 @@ func TestValkeySmoke(t *testing.T) {
 
 func TestS3Smoke(t *testing.T) {
 	ctx := context.Background()
-	client, err := objectstore.NewS3Client(ctx, objectstore.Config{
+	client, err := objectstore.NewS3Client(ctx, objectstore.Options{
 		Endpoint: "http://127.0.0.1:18333", Region: "us-east-1",
 		AccessKeyID: "dev", SecretAccessKey: "dev", UsePathStyle: true, Timeout: 3 * time.Second,
 	})

@@ -1122,6 +1122,10 @@ PostgreSQL
 - outbox 保证管理事件可靠发布；
 - Flyway/Liquibase 等价物在 Go 栈中使用 goose/golang-migrate。
 
+### 与 TimescaleDB 的实例边界
+
+PostgreSQL 元数据库与 TimescaleDB 时序库必须部署为两个独立实例/集群，开发环境也不例外。两者共享 PostgreSQL 运维生态不代表可以合用实例：业务元数据只写 PostgreSQL，遥测点值只写 TimescaleDB，以保证故障域、容量规划、备份保留策略和升级节奏彼此独立。
+
 ## 11.2 时序库：候选与决策框架
 
 ### 候选对比

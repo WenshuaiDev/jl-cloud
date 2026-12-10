@@ -11,7 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
 
-type Config struct {
+type Options struct {
 	Endpoint        string
 	Region          string
 	AccessKeyID     string
@@ -20,29 +20,29 @@ type Config struct {
 	Timeout         time.Duration
 }
 
-func NewS3Client(ctx context.Context, cfg Config) (*s3.Client, error) {
-	if cfg.Endpoint == "" {
+func NewS3Client(ctx context.Context, options Options) (*s3.Client, error) {
+	if options.Endpoint == "" {
 		return nil, fmt.Errorf("object store endpoint is required")
 	}
-	if cfg.Region == "" {
+	if options.Region == "" {
 		return nil, fmt.Errorf("object store region is required")
 	}
 	loadCtx := ctx
 	cancel := func() {}
-	if cfg.Timeout > 0 {
-		loadCtx, cancel = context.WithTimeout(ctx, cfg.Timeout)
+	if options.Timeout > 0 {
+		loadCtx, cancel = context.WithTimeout(ctx, options.Timeout)
 	}
 	defer cancel()
 	awsCfg, err := awsconfig.LoadDefaultConfig(loadCtx,
-		awsconfig.WithRegion(cfg.Region),
-		awsconfig.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(cfg.AccessKeyID, cfg.SecretAccessKey, "")),
+		awsconfig.WithRegion(options.Region),
+		awsconfig.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(options.AccessKeyID, options.SecretAccessKey, "")),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("load object store config: %w", err)
 	}
 	client := s3.NewFromConfig(awsCfg, func(o *s3.Options) {
-		o.BaseEndpoint = &cfg.Endpoint
-		o.UsePathStyle = cfg.UsePathStyle
+		o.BaseEndpoint = &options.Endpoint
+		o.UsePathStyle = options.UsePathStyle
 	})
 	return client, nil
 }

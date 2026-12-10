@@ -22,6 +22,16 @@ check_absent \
   shared --glob '*.go'
 
 check_absent \
+  "shared/platform must not define YAML configuration schema fields" \
+  'yaml:"' \
+  shared/platform --glob '*.go' --glob '!**/*_test.go'
+
+check_absent \
+  "shared/platform must not define environment-bound configuration fields" \
+  'env:"' \
+  shared/platform --glob '*.go' --glob '!**/*_test.go'
+
+check_absent \
   "pipeline must not import infrastructure, transports, or shared/platform" \
   'github\.com/(twmb/franz-go|jackc/pgx|redis/go-redis|aws/aws-sdk-go-v2|go-kratos/kratos|WenshuaiDev/jl-cloud/shared/platform)' \
   iot-platform/pipeline --glob '*.go'

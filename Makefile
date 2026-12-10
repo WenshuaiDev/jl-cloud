@@ -5,6 +5,9 @@ export PATH := $(shell go env GOPATH)/bin:$(PATH)
 ROOT_DIR := $(abspath .)
 GOLANGCI_CONFIG := $(ROOT_DIR)/.golangci.yaml
 COMPOSE_FILE := deployments/dev/docker-compose.yaml
+VERSION ?= dev
+GIT_COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
+BUILD_LDFLAGS := -X main.gitCommit=$(GIT_COMMIT) -X main.version=$(VERSION)
 
 .PHONY: tools proto proto-verify lint test test-race build verify tidy-check dev-up dev-down dev-smoke dev-logs
 
@@ -34,9 +37,9 @@ test-race:
 
 build:
 	mkdir -p bin
-	cd iot-platform/services/iot-access && go build -o "$(ROOT_DIR)/bin/iot-access" ./cmd/iot-access
-	cd iot-platform/services/iot-core && go build -o "$(ROOT_DIR)/bin/iot-core" ./cmd/iot-core
-	cd iot-platform/services/iot-data && go build -o "$(ROOT_DIR)/bin/iot-data" ./cmd/iot-data
+	cd iot-platform/services/iot-access && go build -ldflags "$(BUILD_LDFLAGS)" -o "$(ROOT_DIR)/bin/iot-access" ./cmd/iot-access
+	cd iot-platform/services/iot-core && go build -ldflags "$(BUILD_LDFLAGS)" -o "$(ROOT_DIR)/bin/iot-core" ./cmd/iot-core
+	cd iot-platform/services/iot-data && go build -ldflags "$(BUILD_LDFLAGS)" -o "$(ROOT_DIR)/bin/iot-data" ./cmd/iot-data
 
 verify: proto-verify tidy-check lint test-race build
 

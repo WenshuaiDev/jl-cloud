@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type Config struct {
+type Options struct {
 	DSN             string
 	MaxConns        int32
 	MinConns        int32
@@ -17,27 +17,27 @@ type Config struct {
 	ConnectTimeout  time.Duration
 }
 
-func NewPool(ctx context.Context, cfg Config) (*pgxpool.Pool, error) {
-	if cfg.DSN == "" {
+func NewPool(ctx context.Context, options Options) (*pgxpool.Pool, error) {
+	if options.DSN == "" {
 		return nil, fmt.Errorf("postgres DSN is required")
 	}
-	poolCfg, err := pgxpool.ParseConfig(cfg.DSN)
+	poolCfg, err := pgxpool.ParseConfig(options.DSN)
 	if err != nil {
 		return nil, fmt.Errorf("parse postgres DSN: %w", err)
 	}
-	if cfg.MaxConns > 0 {
-		poolCfg.MaxConns = cfg.MaxConns
+	if options.MaxConns > 0 {
+		poolCfg.MaxConns = options.MaxConns
 	}
-	if cfg.MinConns >= 0 {
-		poolCfg.MinConns = cfg.MinConns
+	if options.MinConns >= 0 {
+		poolCfg.MinConns = options.MinConns
 	}
-	if cfg.MaxConnLifetime > 0 {
-		poolCfg.MaxConnLifetime = cfg.MaxConnLifetime
+	if options.MaxConnLifetime > 0 {
+		poolCfg.MaxConnLifetime = options.MaxConnLifetime
 	}
 	connectCtx := ctx
 	cancel := func() {}
-	if cfg.ConnectTimeout > 0 {
-		connectCtx, cancel = context.WithTimeout(ctx, cfg.ConnectTimeout)
+	if options.ConnectTimeout > 0 {
+		connectCtx, cancel = context.WithTimeout(ctx, options.ConnectTimeout)
 	}
 	defer cancel()
 	pool, err := pgxpool.NewWithConfig(connectCtx, poolCfg)

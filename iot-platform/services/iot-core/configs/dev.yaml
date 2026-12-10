@@ -1,6 +1,3 @@
-service:
-  name: iot-core
-  version: dev
 logging:
   level: info
   format: json

@@ -1,6 +1,3 @@
-service:
-  name: iot-access
-  version: dev
 logging:
   level: info
   format: json
